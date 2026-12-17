@@ -1,0 +1,1 @@
+Roll4 FP64 checks=190 maxerr=1.05603e-09

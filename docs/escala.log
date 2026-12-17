@@ -1,0 +1,2 @@
+parâmetros 51092512 ativos por loop em token usual 4880856
+passo {'step': 1, 'ce': 7.126245013563815, 'loss': 7.2510162480393445, 'pred': 1.5596404309441185, 'norm': 16.652703925175327, 'lr': 0.002, 'nt': 32} segundos 0.8684683909999933 RSS KiB 840256

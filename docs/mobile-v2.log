@@ -1,0 +1,19 @@
+mainmobile 390
+desk 1280
+generated 360
+latent 360
+data 360
+models 360
+newmobile 360
+treino de conversa Instruções + JEPA · Conversas PT-BR · 12k · 23.664 pesos do gerador CE de treino
+4,819
+CE de validação
+4,912
+SIGReg
+1,48
+Tokens de treino
+4.159
+trained 360
+Pausado Passo 18 de 1.100
+Retomou Passo 41 de 1.100
+Perda total 3,500 · CE 3,323 · PPL 27,736 · 3.072 tokens textuais
