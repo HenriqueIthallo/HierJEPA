@@ -1,7 +1,0 @@
-CE média por resposta, contexto original / trocado 4.975591379258148 4.973563326017319 vitórias 16 32
-auto tempo, repetição, cosseno interno com referência, deslocamento angular 0.02133 0.01075 0.04097 0.69076
-direct tempo, repetição, cosseno interno com referência, deslocamento angular 0.02188 0.02151 0.27766 0.63318
-hier tempo, repetição, cosseno interno com referência, deslocamento angular 0.0214 0.03226 0.17192 0.65033
-graph tempo, repetição, cosseno interno com referência, deslocamento angular 0.20541 0.01075 0.34322 0.63055
-branch tempo, repetição, cosseno interno com referência, deslocamento angular 0.07423 0.02688 0.18375 0.71913
-both tempo, repetição, cosseno interno com referência, deslocamento angular 0.17937 0.02151 0.10835 0.6713

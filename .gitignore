@@ -1,7 +1,11 @@
-local/
 __pycache__/
 *.so
-*.pyc
-*.prev
-*.partial
-ensaio-*/
+*.bin
+*.pt
+*.hj4
+*.hj5
+!piloto/modelo.hj5
+*.log
+*.jsonl
+data/
+runs/

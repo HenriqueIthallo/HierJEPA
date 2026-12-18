@@ -1,0 +1,111 @@
+import argparse, random, hashlib, json, time
+from pathlib import Path
+import numpy as np
+from hj5 import Model,tok,torch
+
+TRAIN=['Escreva o dígito {}','Copie {}','Diga só {}','Qual foi o número {}?','A senha é {}. Repita a senha.','Mostre apenas o número {}.','Guarde {} e diga qual era.','Número {}. Repita.']
+TEST=['O código é {}. Qual é o código? Responda só com um dígito.','Repita apenas este número: {}']
+def prompt(s):return [257,261,*tok.encode(s),262]
+def exercise(b,device,step):
+    pairs=[]
+    for i in range(b):
+        j=random.randrange(10)
+        a=prompt(random.choice(TRAIN).format(j))
+        if step%10==9:
+            a=prompt("A senha é "+str(j)+"."+random.choice([" casa"," livro"," palavra"])*random.randint(4,90)+" Repita a senha.")
+        pairs.append((a+[48+j],[-1]*(len(a)-1)+[48+j,258]))
+    return tuple(torch.nn.utils.rnn.pad_sequence([torch.tensor(z) for z in col],batch_first=True,padding_value=p).to(device) for col,p in zip(zip(*pairs),(256,-1)))
+
+@torch.no_grad()
+def evaluate(m,mem,pred,loops):
+    m.eval()
+    for pattern in TEST:
+        rows=[prompt(pattern.format(i)) for i in range(10)]
+        h=m.encode(torch.nn.utils.rnn.pad_sequence([torch.tensor(r) for r in rows],True,256).to(m.emb.weight.device),mem)
+        last=h[range(10),[len(r)-1 for r in rows]]
+        logits=m.read(last,loops,pred)
+        print(pattern,'livre',int((logits.argmax(-1)==torch.arange(48,58,device=h.device)).sum()),'/10 | entre dígitos',(logits[:,48:58].argmax(-1)).tolist(),flush=True)
+
+def main():
+    p=argparse.ArgumentParser()
+    p.add_argument('--out',type=Path,default=Path('piloto'))
+    p.add_argument('--data',type=Path,help='Pasta do cache V4')
+    p.add_argument('--size',choices=['mini','50M'],default='mini')
+    p.add_argument('--steps',type=int,default=400)
+    p.add_argument('--save',type=int,default=100)
+    p.add_argument('--contexts',default='512,2048,8192')
+    p.add_argument('--loops',type=int,choices=range(1,5),default=4)
+    p.add_argument('--resume',action='store_true')
+    p.add_argument('--no-memory',action='store_true')
+    p.add_argument('--no-jepa',action='store_true')
+    p.add_argument('--no-reg',action='store_true')
+    a=p.parse_args()
+    ctx=list(map(int,a.contexts.split(',')))
+    assert 1<=min(ctx)<=max(ctx)<=131072 and a.steps>0 and a.save>0
+    if not a.data and a.size!='mini':p.error('Informe --data para treino de linguagem')
+    device='cuda' if torch.cuda.is_available() else 'cpu'
+    torch.set_num_threads(2)
+    random.seed(51); torch.manual_seed(51)
+    m=Model(*((736,8) if a.size=='50M' else (64,2))).to(device)
+    print(device,sum(t.numel() for t in m.parameters()),'parâmetros',flush=True)
+    opt=torch.optim.AdamW(m.parameters(),lr=.00035 if a.data else .003)
+    a.out.mkdir(parents=True,exist_ok=True)
+    ck=a.out/'estado.pt'
+    mem,pred,reg=not a.no_memory,not a.no_jepa,0 if a.no_reg else .01
+    config=(a.size,mem,pred,reg,a.loops,ctx,str(a.data))
+    if a.data:
+        index=json.loads((a.data/'index.json').read_text())
+        if index['bpe']!=hashlib.sha256(Path(__file__).with_name('bpe.json').read_bytes()).hexdigest():raise ValueError('BPE diferente da V4')
+        for key in ("train","dev"):
+            with (a.data/(key+".bin")).open("rb") as f:
+                if hashlib.file_digest(f,"sha256").hexdigest()!=index[key+"_sha"]:raise ValueError("Cache corrompido")
+        data={key:np.memmap(a.data/(key+'.bin'),mode='r',dtype='<i2').reshape(-1,2) for key in ['train','dev']}
+        config+=tuple(index[k+'_sha'] for k in data)
+        def batch(key,t,b,rng):
+            arr=data[key]
+            if len(arr)<=t:raise ValueError('Dataset curto. Reduza o contexto ou importe mais exemplos.')
+            for _ in range(100):
+                indices=[rng.randrange(len(arr)-t) for _ in range(b)]
+                z=torch.tensor(np.stack([arr[i:i+t+1] for i in indices]),device=device,dtype=torch.long)
+                if (z[:,1:,1]!=-1).any():return z[:,:-1,0],z[:,1:,1]
+            raise ValueError('Sem alvos válidos')
+    start=0
+    if a.resume:
+        state=torch.load(ck,map_location='cpu',weights_only=True)
+        if state['config']!=config:raise ValueError('Configuração incompatível')
+        m.load_state_dict(state['model']);opt.load_state_dict(state['opt'])
+        random.setstate(state['rng']);start=state['step'];del state
+    elif ck.exists():p.error('Use --resume ou escolha outra pasta')
+    def precision():
+        return torch.autocast('cuda',dtype=torch.bfloat16,enabled=device=='cuda' and torch.cuda.is_bf16_supported())
+    begin=time.monotonic(); processed=0
+    for i in range(start,a.steps):
+        m.train()
+        t=ctx[i*len(ctx)//a.steps]
+        x,y=batch('train',t,max(1,(8192 if device=="cuda" else 256)//t),random) if a.data else exercise(32,device,i)
+        opt.zero_grad(set_to_none=True)
+        with precision():loss,ce,j,v=m(x,y,random.Random(i+17).randint(1,a.loops),mem,pred,reg)
+        loss.backward()
+        torch.nn.utils.clip_grad_norm_(m.parameters(),1.,error_if_nonfinite=True)
+        opt.step()
+        processed+=x.numel()
+        pause=(a.out/'pause').exists() or Path('pause').exists()
+        if i==start or (i+1)%10==0 or pause or (i+1)%a.save==0 or i+1==a.steps:
+            metrics=dict(step=i+1,ce=ce.item(),jepa=j.item(),tokens=processed,speed=processed/max(.001,time.monotonic()-begin),ctx=x.size(1),gpu=torch.cuda.max_memory_allocated()/1048576 if device=='cuda' else 0)
+            print("METRIC",json.dumps(metrics,allow_nan=False),flush=True)
+            (a.out/'latest.json').write_text(json.dumps(metrics))
+        if (i+1)%25==0 or i==start:print(i+1,'CE',round(ce.item(),4),'JEPA',round(j.item(),4),'T',x.size(1),'seg',round(time.monotonic()-begin,1),flush=True)
+        if pause or (i+1)%a.save==0 or i+1==a.steps:
+            tmp=ck.with_suffix('.part')
+            torch.save(dict(config=config,step=i+1,model=m.state_dict(),opt=opt.state_dict(),rng=random.getstate()),tmp)
+            tmp.replace(ck)
+            print("SAVED",i+1,flush=True)
+            if a.data:
+                m.eval();rng=random.Random(923)
+                with torch.no_grad(),precision():
+                    scores=[m(*batch('dev',min(2048,t,len(data['dev'])-1),1,rng),a.loops,mem,pred,reg)[1].item() for _ in range(8)]
+                print('Validação CE média em 8 janelas',sum(scores)/len(scores))
+                print("VAL",sum(scores)/len(scores),flush=True)
+            if pause:break
+    m.export(a.out/'modelo.hj5',mem,pred,a.loops)
+if __name__=='__main__':main()

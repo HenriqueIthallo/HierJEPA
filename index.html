@@ -1,0 +1,127 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HierJEPA • Laboratório</title>
+<style>
+*{box-sizing:border-box}body{color-scheme:dark;margin:0;background:#0c131a;color:#f0f6fa;font:15px/1.5 system-ui;--mint:#7ce9c5;--line:#273948;--dim:#adbfce}main,nav>div{max-width:700px;margin:auto;padding:0 16px}main{padding-bottom:125px}header,.row,summary{display:flex;align-items:center;justify-content:space-between;gap:10px}header{height:78px}header b{display:flex;align-items:center;font-size:21px;letter-spacing:-.7px}header svg{margin-right:9px}small,p,label,summary{color:var(--dim)}small{font-size:13px}p{margin:8px 0 15px}h1{letter-spacing:-1px;font-size:28px;margin:10px 0 16px}h2{font-size:18px;margin:0 0 10px}article{border:1px solid var(--line);border-radius:19px;background:#131f2a;padding:16px;margin:12px 0;overflow-wrap:anywhere}button,select,input,textarea{font:inherit;color:inherit;min-width:0;width:100%;padding:11px 12px;border:1px solid #344857;border-radius:12px;background:#0b151e;outline-color:var(--mint)}textarea{resize:vertical}button{cursor:pointer;font-weight:650;background:#1c2d3a;line-height:1.4}button:disabled{opacity:.5;cursor:default}.go{color:#092820;background:var(--mint);border:0;padding:14px}label{display:block;font-size:14px;margin:10px 0}label>*{margin-top:5px;font-size:16px}input[type=checkbox]{width:18px;height:18px;vertical-align:middle;accent-color:var(--mint)}summary{cursor:pointer;font-weight:600;padding:8px 0}summary:after{content:'＋'}details[open] summary:after{content:'−'}[hidden]{display:none!important}.mint,.badge{color:var(--mint)}.badge{font:12px monospace;border:1px solid #295849;border-radius:22px;padding:6px 10px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:9px}.grid>*{min-width:0}.stat{background:#0c161e;border-radius:13px;padding:11px}.stat b{display:block;font-size:20px}.tiny{width:auto;padding:7px 10px;font-size:13px}.del{color:#ffa8a2}.entry{border-top:1px solid var(--line);padding:14px 0}.entry .row{margin-top:10px}progress{appearance:none;width:100%;height:8px;margin:12px 0;border:0}progress::-webkit-progress-bar{background:#2b404e;border-radius:9px}progress::-webkit-progress-value{background:var(--mint);border-radius:9px}nav{position:fixed;inset:auto 0 0;background:#101923;border-top:1px solid var(--line);padding:10px 0 calc(10px + env(safe-area-inset-bottom))}nav>div{display:flex;gap:2px;padding:0 7px}nav button{font-size:12px;border:0;background:none;color:var(--dim);padding:9px 0}nav .on{color:var(--mint);background:#153930}nav svg{display:block;margin:0 auto 5px;width:21px;height:21px;stroke:currentColor;stroke-width:1.8;fill:none;stroke-linejoin:round;stroke-linecap:round}#msg{position:fixed;left:5%;right:5%;bottom:95px;max-width:620px;margin:auto;border-radius:12px;padding:12px;background:#e5f4f6;color:#123;font-weight:600;z-index:3;overflow-wrap:anywhere}.bubble{white-space:pre-wrap;overflow-wrap:anywhere;border-radius:16px;background:#192935;max-width:93%;width:fit-content;padding:12px 16px;margin:10px 0}.me{background:#16463c;margin-left:auto}#chart{width:100%;height:135px}pre{font:12px/1.65 monospace;white-space:pre-wrap;max-height:200px;overflow:auto;color:#a7d9ca}code{color:#8fe8cd}#mode{font-weight:600}#file,#source{font-size:13px}#trainTitle{margin:5px 0;font-size:19px}a{color:var(--mint)}
+</style>
+<main><header><b><svg width="35" height="35" viewBox="0 0 36 36"><rect width="36" height="36" rx="10" fill="#7ce9c5"/><g fill="none" stroke="#13362d" stroke-width="2" transform="rotate(-32 18 18)"><ellipse cx="18" cy="14" rx="12" ry="5"/><ellipse cx="18" cy="18" rx="12" ry="5"/><ellipse cx="18" cy="22" rx="12" ry="5"/></g></svg>HierJEPA</b><span class="badge">5.0 • beta 2</span></header>
+<section id="train"><h1>Treinamento</h1>
+<article id="live" hidden><div class="row"><small id="tag" class="mint"></small><small id="pct"></small></div><h2 id="trainTitle"></h2><span id="count"></span><progress id="bar" max="100"></progress><div id="issue" class="del"></div><div class="row"><button id="pause" onclick="op('pause')">Pausar</button><button id="resume" onclick="op('resume')">Retomar</button><button id="pull" onclick="op('pull')">Recuperar</button><button id="stop" onclick="if(confirm('Encerrar a GPU? Arquivos fora do Drive podem ser perdidos.'))op('stop')">Encerrar GPU</button></div><p id="warning"></p>
+<div class="grid" id="stats"></div><label>Histórico por passo<select id="metric" onchange="paint()"><option value="ce">Erro de treino</option><option value="val">Validação</option><option value="speed">Tokens por segundo</option><option value="jepa">JEPA</option><option value="gpu">Pico de GPU em MiB</option></select></label><canvas id="chart"></canvas><small id="scale"></small><details><summary>Registro da execução</summary><pre id="logs"></pre><button id="ck">Baixar estado de treino</button></details></article>
+<article id="config"><h2>Nova execução</h2><label>Motor<select id="mode" onchange="change()"><option value="light">Neste celular · ajuste leve</option><option value="cpu">Neste celular · rede inteira</option><option value="cloud">Google Colab · GPU</option></select></label>
+<p id="hint"></p><div id="cloud" hidden><div class="row"><select id="gpu"><option>T4</option><option>L4</option><option>A100</option></select><button id="connect">Conectar</button></div><label><input type="checkbox" id="drive" checked> Salvar no Google Drive</label></div>
+<label id="baseModel">Modelo base<select id="sourceModel"></select></label>
+<label>Dataset<select id="dataset" onchange="info()"></select></label><small id="dataInfo"></small>
+<div class="grid"><label>Passos<input id="steps" type="number" value="200"></label><label>Contexto<input id="ctx" type="number" value="128"></label></div>
+<details><summary>Arquitetura e salvamento</summary><label>Salvar a cada quantos passos<input id="save" type="number" value="50"></label>
+<label id="rate">Taxa do ajuste<input id="lr" type="number" value="0.15" step=".01"></label>
+<div id="arch" hidden><label>Parâmetros<select id="size"><option value="mini">168 mil</option><option>50M</option></select></label><label>Ciclos máximos<select id="loops"><option>4</option><option>3</option><option>2</option><option>1</option></select></label>
+<label><input type="checkbox" id="memory" checked> Memória seletiva</label><label><input type="checkbox" id="predict" checked> Previsão JEPA em 16 e 128 tokens</label><label><input type="checkbox" id="reg" checked> Regularização de variância</label></div><small>O limite experimental é 131.072 tokens. Comece com uma janela pequena.</small></details>
+<button class="go" id="start">Iniciar treino</button></article>
+<article id="previous" hidden><h2>Execuções salvas</h2><p>Carregue um treino para acompanhar os resultados ou retomar a partir do último ponto salvo.</p><select id="runs"></select><button style="margin-top:10px" onclick="op('select',{id:$('runs').value})">Carregar execução</button></article></section>
+<section id="chat" hidden><div class="row"><h1>Conversar</h1><button class="tiny" id="clear">Limpar</button></div>
+<select id="active" onchange="conversation()"></select><p id="chatInfo"></p><div id="messages"></div><article><textarea id="q" rows="3" placeholder="Digite sua mensagem"></textarea><div class="row"><label>Limite de saída<select id="limit"><option>64</option><option>128</option><option>256</option><option>512</option></select></label><button style="width:55%" class="go" id="send">Enviar ↑</button></div><small id="speed"></small></article></section>
+<section id="library" hidden><h1>Modelos</h1><article><h2>Importar modelo</h2><p>Importe .hj5 ou .hj4 de até 200 MiB. Modelos da V4 ficam disponíveis para conversar e exportar.</p><input type="file" id="file" accept=".hj5,.hj4"><label>Nome<input id="modelName"></label><button class="go" onclick="upload('file','modelName','upload')">Importar</button></article><article id="cards"></article></section>
+<section id="datasets" hidden><h1>Datasets</h1><article><h2>Adicionar textos ou conversas</h2><p>Use TXT com um texto por linha ou JSONL com campos text ou messages. Mínimo de três registros distintos e máximo de 24 MiB por arquivo.</p>
+<input id="source" type="file" accept=".txt,.jsonl"><label>Nome<input id="dsName" placeholder="meus-textos"></label><label>Ou cole aqui<textarea id="paste" rows="4" placeholder="Um texto por linha"></textarea></label><button class="go" onclick="upload('source','dsName','dataset')">Preparar dataset</button><p>Removemos duplicatas e reservamos cerca de 10% para validação.</p></article><article id="list"></article></section></main>
+<div hidden id="msg"></div><nav><div>
+<button class="on" onclick="tab('train',this)"><svg><path d="M2 18V3M2 18H19M5 13L10 8L13 11L19 4"/></svg>Treinar</button>
+<button onclick="tab('chat',this)"><svg><path d="M2 3H19V15H9L4 19V15H2Z M6 8H15 M6 11H11"/></svg>Conversar</button>
+<button onclick="tab('library',this)"><svg><path d="M2 6L10 2L19 6L10 10Z M2 6V15L10 19L19 15V6 M10 10V19"/></svg>Modelos</button>
+<button onclick="tab('datasets',this)"><svg><ellipse cx="10" cy="5" rx="8" ry="3"/><path d="M2 5V16C2 20 18 20 18 16V5 M2 10C2 14 18 14 18 10"/></svg>Dados</button>
+</div></nav>
+<script>
+const $=id=>document.getElementById(id),fmt=x=>x==null?'—':Number(x).toLocaleString('pt-BR',{maximumFractionDigits:3})
+let pollTimer,s,notice,history5=[],sending=false
+function toast(x){$('msg').textContent=x;$('msg').hidden=false;clearTimeout(notice);notice=setTimeout(()=>$('msg').hidden=true,5000)}
+window.onunhandledrejection=e=>toast(e.reason.message)
+async function post(path,a={},raw=false){
+ let res=await fetch('/'+path,{method:'POST',headers:{'X-Local':'__TOKEN__'},body:a instanceof Blob?a:JSON.stringify(a)})
+ if(!res.ok)throw Error((await res.json()).error)
+ return raw?res:res.json()
+}
+function tab(id,b){document.querySelectorAll('section').forEach(x=>x.hidden=x.id!==id);document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x===b));scrollTo(0,0);paint()}
+function options(id,arr){let el=$(id),v=el.value;if(JSON.stringify([...el.options].map(x=>x.value))===JSON.stringify(arr))return;el.replaceChildren(...arr.map(x=>new Option(x,x)));if(arr.includes(v))el.value=v}
+function info(){let d=s.datasets.find(x=>x.name===$('dataset').value);if(d)$('dataInfo').textContent=(d.total-d.dev)+' para treino · '+d.dev+' para validação'+(d.name==='exemplo'?' · cópia de dígitos':'')}
+function change(){
+ let mode=$('mode').value,l=mode==='light',g=mode==='cloud'
+ $('arch').hidden=l;$('baseModel').hidden=$('rate').hidden=!l;$('cloud').hidden=!g
+ $('hint').textContent=l?'Treina uma camada de saída em cima do modelo escolhido. Os pesos originais ficam preservados.':g?(s.cloud?'Conecte pelo terminal. O treino envia o dataset ao Colab e pode gastar créditos.':'Encerre com Ctrl+C e execute hierjepa5 colab no Termux.'):s.torch?'Treino completo do zero. Comece com 168 mil parâmetros.':'Encerre com Ctrl+C e execute hierjepa5 cpu no Termux para instalar o PyTorch no Linux.'
+ $('connect').disabled=!s.cloud;$('start').disabled=s.busy||!!s.current.reserved||(g&&!s.cloud)||(mode==='cpu'&&!s.torch)
+}
+async function refresh(){
+ s=await post('state')
+ let names=s.models.map(x=>x.name),old=$('active').value
+ options('active',names);options('sourceModel',s.models.filter(m=>!m.old).map(m=>m.name))
+ if(old!==$('active').value&&!sending)conversation()
+ options('dataset',s.datasets.map(x=>x.name));info();change()
+ options('runs',s.runs);$('previous').hidden=!s.runs.length
+ $('cards').innerHTML='<h2>Disponíveis neste aparelho</h2>'+s.models.map(m=>'<div class="entry"><b>'+m.name+'</b><br><small>'+fmt(m.params)+' parâmetros · '+fmt(m.bytes/1048576)+' MiB · '+(m.old?'V4 FP32 · 8K': 'V5 INT4')+(m.adapter?' + ajuste':'')+(m.old?'':'<br>'+m.loops+' ciclos · Memória '+(m.mem?'ativa':'inativa')+' · JEPA '+(m.pred?'ativo':'inativo'))+'</small><div class="row"><button onclick="useModel(this)" data-id="'+m.name+'">Usar</button><button data-id="'+m.name+'" onclick="download5(this.dataset.id)">Exportar</button>'+(m.name==='piloto'?'':'<button class="del tiny" data-id="'+m.name+'" onclick="remove5(this.dataset.id)">Excluir</button>')+'</div></div>').join('')
+ $('list').innerHTML='<h2>Conjuntos locais</h2>'+s.datasets.map(d=>'<div class="entry"><b>'+d.name+'</b><br>'+fmt(d.total-d.dev)+' para treino · '+fmt(d.dev)+' para validação</div>').join('')
+ let c=s.current;$('live').hidden=!c.id
+ if(!c.id)return
+ $('tag').textContent=({cpu:'CPU',cloud:'COLAB',light:'AJUSTE LOCAL'})[c.cfg.mode]+' · '+c.cfg.dataset
+ $('trainTitle').textContent=(s.busy||c.finished||c.phase!=='Treinando no Colab'?c.phase:'Conexão interrompida. Recupere o resultado antes de retomar.');$('issue').textContent=c.error||''
+ $('count').textContent='Passo '+fmt(c.step)+' de '+fmt(c.cfg.steps)+' · Salvo '+fmt(c.saved)
+ $('pct').textContent=($('bar').value=c.step/c.cfg.steps*100).toFixed(1)+'%'
+ $('pause').hidden=!s.busy;$('resume').hidden=s.busy||!!c.finished
+ $('pull').hidden=$('stop').hidden=s.busy||!c.reserved
+ $('warning').textContent=c.reserved?'GPU reservada. Pausar mantém a cobrança. Sessão '+c.session:''
+ $('stats').innerHTML=[['Erro de treino',c.ce],['Validação',c.val],['Tokens/s',Math.round(c.speed||0)],['Tokens nesta sessão',c.tokens],['JEPA',c.jepa],['Pico GPU · MiB',c.gpu||null],['Painel · RAM MiB',s.ram]].filter(x=>x[1]!=null).map(([n,v])=>'<div class="stat"><small>'+n+'</small><b>'+fmt(v)+'</b></div>').join('')
+ $('logs').textContent=c.id+'\n'+c.points.slice(-50).reverse().map(p=>'Passo '+p.step+' · CE '+fmt(p.ce)+' · '+fmt(Math.round(p.speed))+' tok/s').join('\n')
+ $('ck').hidden=c.cfg.mode!=='cpu'||!c.saved;paint()
+}
+function paint(){
+ let cv=$('chart'),m=$('metric').value;if(!cv.clientWidth||!s?.current.points)return
+ let a=s.current.points.filter(p=>p[m]!=null),v=a.map(p=>p[m]),w=cv.width=cv.clientWidth*2,h=cv.height=270,g=cv.getContext('2d')
+ $('scale').textContent=v.length?fmt(Math.min(...v))+' a '+fmt(Math.max(...v))+' · '+v.length+' registros':'Aguardando medições'
+ if(!v.length)return
+ let lo=Math.min(...v),hi=Math.max(...v);g.strokeStyle='#324856';g.lineWidth=2
+ for(let y of [20,130,240]){g.beginPath();g.moveTo(0,y);g.lineTo(w,y);g.stroke()}
+ g.strokeStyle=g.fillStyle=m==='val'?'#cbb5fc':'#7ce9c5';g.lineWidth=4;g.beginPath()
+ v.forEach((x,i)=>{let px=6+(w-12)*(a[i].step-a[0].step)/Math.max(1,a.at(-1).step-a[0].step),py=hi===lo?130:240-220*(x-lo)/(hi-lo);g.lineTo(px,py);g.fillRect(px-4,py-4,8,8)});g.stroke()
+}
+async function op(op,params={}){if(op==='resume'&&s.current.cfg.mode==='cloud'&&!confirm('Confirme que a execução anterior está parada. Retomar pode consumir créditos.'))return;await post('run',{op,...params});clearTimeout(pollTimer);await poll()}
+$('start').onclick=async()=>{
+ let a={}
+ for(let k of ['mode','dataset','gpu','size'])a[k]=$(k).value
+ for(let k of ['steps','save','ctx','loops','lr'])a[k]=Number($(k).value)
+ for(let k of ['drive','memory','predict','reg'])a[k]=$(k).checked
+ a.model=$('sourceModel').value
+ if(a.mode==='cloud'&&!confirm('Enviar '+a.dataset+' e reservar '+a.gpu+'? Pode consumir créditos.'))return
+ if(a.mode==='cpu'&&a.size==='50M'&&!confirm('O treino de 50M exige bastante RAM. Continuar?'))return
+ a.confirmed=a.mode==='cloud';await op('start',a);scrollTo(0,0)
+}
+$('connect').onclick=async()=>{toast('Confira o login no Termux');await post('connect');toast('Conectado')}
+async function upload(id,n,path){
+ let f=$(id).files[0]||(id==='source'&&$('paste').value?new Blob([$('paste').value]):null)
+ if(!f)return toast('Selecione o arquivo ou cole o texto')
+ let name=$(n).value.trim();if(!/^[a-zA-Z0-9_-]{1,64}$/.test(name))return toast('Use um nome curto sem acentos ou espaços')
+ await post(path+'?'+name,f);await refresh();if(path==='dataset'){$('dataset').value=name;info()}toast('Salvo no aparelho')
+}
+for(let [i,n] of [['file','modelName'],['source','dsName']])$(i).onchange=()=>$(n).value=$(i).files[0]?.name.split('.')[0].replace(/[^a-zA-Z0-9_-]/g,'-').slice(0,64)||''
+async function download5(name,kind='model'){let r=await post('download',{name,kind},true),a=document.createElement('a');a.href=URL.createObjectURL(await r.blob());a.download=name+(kind==='model'?(s.models.find(m=>m.name===name)?.old?'.hj4':'.hj5'):'.pt');a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}
+$('ck').onclick=()=>download5(s.current.id,'ck')
+async function remove5(name){if(confirm('Excluir '+name+' deste aparelho?')){await post('remove',{name});await refresh()}}
+function useModel(b){if(sending)return toast('Aguarde a geração');$('active').value=b.dataset.id;conversation();document.querySelectorAll('nav button')[1].click()}
+function bubble(t,me){let b=document.createElement('div');b.className='bubble'+(me?' me':'');b.textContent=t;$('messages').append(b);return b}
+function conversation(){
+ let n=$('active').value
+ $('chatInfo').textContent=(n==='piloto'?'O piloto só aprendeu a copiar um dígito. ':'')+'Histórico salvo neste navegador.'
+ history5=JSON.parse(localStorage.getItem('hj5-'+n)||'[]');$('messages').replaceChildren();history5.forEach((x,i)=>bubble(x,i%2===0))
+ $('q').value=n==='piloto'&&!history5.length?'O código é 7. Qual é o código?':''
+}
+$('clear').onclick=()=>{if(confirm('Apagar esta conversa?')){localStorage.removeItem('hj5-'+$('active').value);conversation()}}
+$('send').onclick=async()=>{
+ let text=$('q').value.trim(),model=$('active').value;if(!text||sending)return
+ sending=$('clear').disabled=$('active').disabled=$('send').disabled=true
+ let start=performance.now();bubble(text,true);let b=bubble('…');$('q').value=''
+ try{
+ let res=await post('chat',{model,history:[...history5,text],limit:+$('limit').value},true),reader=res.body.pipeThrough(new TextDecoderStream()).getReader(),partial='',answer=''
+ for(;;){let {value,done}=await reader.read();if(done)break;partial+=value;let lines=partial.split('\n');partial=lines.pop()
+ for(let line of lines){let x=JSON.parse(line);if(x.error)throw Error(x.error);answer+=x.text;b.textContent=answer||'…';if(x.tokens)$('speed').textContent=x.tokens+' tokens · '+x.loops+' ciclos · '+fmt(x.tokens*1000/(performance.now()-start))+' tok/s'}
+ }
+ b.textContent=answer||'Resposta vazia';history5.push(text,answer);localStorage.setItem('hj5-'+model,JSON.stringify(history5))
+ }catch(e){b.textContent=e.message}finally{sending=$('clear').disabled=$('active').disabled=$('send').disabled=false}
+}
+async function poll(){try{await refresh()}catch(e){toast(e.message)}finally{clearTimeout(pollTimer);pollTimer=setTimeout(poll,s?.busy?1000:10000)}}
+poll()
+</script></html>

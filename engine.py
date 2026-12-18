@@ -1,0 +1,264 @@
+import ctypes as c, hashlib, importlib.util, json, math, os, random, re, secrets, shutil, struct, subprocess, sys, threading, time, zipfile
+from pathlib import Path
+from mobile import tok,lib,Reader,base
+
+data=Path(os.getenv('HJ5_DATA',Path.home()/'.hierjepa5/data'))
+jobs=data/'runs'; models=data/'models'; sets=data/'datasets'
+for p in (jobs,models,sets):p.mkdir(exist_ok=True,parents=True)
+pilot=base/'piloto/modelo.hj5'
+lib.reset5.argtypes=[c.c_void_p];lib.reset5.restype=None
+lib.learn5.argtypes=[c.c_void_p,c.c_int,c.c_int,c.c_float];lib.learn5.restype=c.c_float
+lib.save5.argtypes=[c.c_void_p,c.c_char_p]
+def check(flag,msg):
+    if not flag:raise ValueError(msg)
+def atomic(p,x):
+    q=p.with_suffix('.tmp');q.write_text(json.dumps(x,ensure_ascii=False,allow_nan=False));q.replace(p)
+def name(s):
+    check(isinstance(s,str) and re.fullmatch('[a-zA-Z0-9_-]{1,64}',s),'Use letras sem acento, números, hífen ou sublinhado')
+    return s
+def model(s):
+    f=pilot if s=='piloto' else models/(name(s)+'.hj5')
+    check(f.is_file(),'Modelo ausente');return f
+def header(p):
+    with p.open('rb') as f:raw=f.read(24)
+    check(len(raw)==24,'Arquivo incompleto')
+    magic,d,n,mem,pred,loops=struct.unpack('<4s5I',raw)
+    if magic==b'HJ41':
+        params=1037*d+13*d*d
+        check(16<=d<=1856 and p.stat().st_size==8+4*params,'Arquivo HJ41 inválido')
+        return dict(old=True,params=params+d*d,adapter=False,loops=1,mem=False,pred=False)
+    check(magic==b'HJ51' and 16<=d<=1024 and d%16==0 and 1<=n<=12 and mem<=1 and pred<=1 and 1<=loops<=4,'Use um arquivo HJ51 da V5')
+    params=1024*d+(11*n+3)*d*d
+    size=24+params*3//4
+    check(p.stat().st_size in (size,size+4+4096*d),'Tamanho inconsistente')
+    return dict(params=params,size=size,adapter=p.stat().st_size>size,loops=loops,mem=bool(mem),pred=bool(pred))
+def records(raw):
+    lines=raw.decode('utf-8-sig').splitlines()
+    seen=set();out=[]
+    for i,line in enumerate(lines,1):
+        if not line.strip():continue
+        try:
+            obj=json.loads(line) if line.lstrip().startswith('{') else {'text':line}
+            if 'messages' in obj:
+                m=obj['messages']
+                assert len(m)>=2 and len(m)%2==0
+                for j,v in enumerate(m):
+                    assert v['role']==('user','assistant')[j%2] and isinstance(v['content'],str) and v['content'].strip()
+                key=m[0]['content']
+            else:
+                key=obj['text'];assert isinstance(key,str) and key.strip()
+        except Exception:raise ValueError(f'Confira a linha {i} do dataset')
+        k=' '.join(key.casefold().split())
+        if k not in seen:out.append(obj);seen.add(k)
+    check(len(out)>=3,'Inclua pelo menos 3 textos ou perguntas diferentes')
+    return out
+def install_set(s,raw):
+    p=sets/name(s);check(not p.exists(),'Nome já utilizado')
+    rows=records(raw);random.Random(51).shuffle(rows)
+    n=max(1,len(rows)//10)
+    p.mkdir()
+    for part,group in [('train',rows[n:]),('dev',rows[:n])]:
+        (p/(part+'.jsonl')).write_text(''.join(json.dumps(x,ensure_ascii=False)+'\n' for x in group))
+    atomic(p/'meta.json',dict(total=len(rows),dev=n))
+if not (sets/'exemplo').exists():
+    examples=[{'messages':[{'role':'user','content':f'{q} {i}'},{'role':'assistant','content':str(i)}]} for q in ('Repita','Copie','Diga','Escreva','Mostre','Responda apenas com') for i in range(10)]
+    install_set('exemplo','\n'.join(map(json.dumps,examples)).encode())
+def rows(p):
+    with p.open() as f:
+        for line in f:
+            row=json.loads(line)
+            if 'text' in row:yield [257],tok.encode(row['text'])+[258]
+            else:
+                buf=[257]
+                for j,m in enumerate(row['messages']):
+                    buf.append(261+j%2);t=tok.encode(m['content'].strip())
+                    if j%2:
+                        yield buf.copy(),t+[258];buf+=t+[258]
+                    else:buf+=t
+lock=threading.RLock()
+busy=False
+current={}
+def readjob(folder):
+    return json.loads((folder/'run.json').read_text())
+def history():
+    return sorted(jobs.glob('*/run.json'),reverse=True)
+if history():
+    current=readjob(max(history(),key=lambda f:f.stat().st_mtime_ns).parent)
+    if not current.get('finished') and not current.get('error') and current.get('phase')!='Pausado':
+        current['phase']='Confira a sessão antes de retomar'
+def update(**kw):
+    with lock:
+        current.update(kw)
+        atomic(jobs/current['id']/'run.json',current)
+def point(**kw):
+    a=current['points'][-239:]+[kw]
+    update(points=a,**kw)
+def state():
+    with lock:
+        return dict(ram=ram(),current=current.copy(),busy=busy,cloud=bool(shutil.which('colab')),torch=importlib.util.find_spec('torch') is not None,
+          models=[dict(name='piloto' if p==pilot else p.stem,bytes=p.stat().st_size,**header(p)) for p in [pilot,*sorted(models.glob('*.hj5'),reverse=True)]],
+          datasets=[dict(name=p.parent.name,**json.loads(p.read_text())) for p in sorted(sets.glob('*/meta.json'))],
+          runs=[p.parent.name for p in history()[:100]])
+def local(folder,cfg):
+    source=model(cfg['model']);dest=folder/'modelo.hj5'
+    check(not header(source).get('old'),'V4 aceita apenas inferência')
+    r=Reader(dest if dest.exists() else source)
+    check(not r.old,'Formato incompatível')
+    try:
+        ds=sets/cfg['dataset']
+        train=list(rows(ds/'train.jsonl'));dev=list(rows(ds/'dev.jsonl'))[:4]
+        t0=time.monotonic();tokens=0
+        def sample(pair,lr):
+            nonlocal tokens
+            a,b=pair
+            b=b[:min(128,cfg['ctx']-1)]
+            a=a[-(cfg['ctx']-len(b)):]
+            lib.reset5(r.ptr)
+            for i in a[:-1]:r.step(i,False)
+            loss=0
+            for x,y in zip(a[-1:]+b,b):
+                v=lib.learn5(r.ptr,x,y,lr)
+                check(v>=0 and math.isfinite(v),'Erro numérico no ajuste');loss+=v
+            tokens+=len(a)+len(b)-1
+            return loss/len(b)
+        start=current.get('saved',0)
+        for i in range(start+1,cfg['steps']+1):
+            ce=sample(train[random.Random(i).randrange(len(train))],cfg['lr'])
+            pause=(folder/'pause').exists()
+            save=pause or i%cfg['save']==0 or i==cfg['steps']
+            if save:
+                val=sum(sample(row,0) for row in dev)/len(dev)
+                tmp=folder/'out.tmp'
+                with source.open('rb') as f,tmp.open('wb') as w:w.write(f.read(header(source)['size']))
+                check(not lib.save5(r.ptr,bytes(tmp)),'Erro ao salvar')
+                tmp.replace(dest)
+                update(saved=i,val=val)
+            if save or i==1 or i%5==0:
+                point(step=i,ce=ce,speed=tokens/max(.001,time.monotonic()-t0),tokens=tokens,ctx=cfg['ctx'],val=current.get('val'))
+            if pause:break
+    finally:r.close()
+def cli(*args,interactive=False):
+    p=subprocess.run(['colab',*args],capture_output=not interactive,text=True,timeout=900)
+    check(not p.returncode,'Falha no Colab em '+args[0]+'. Confira a conta e a sessão no terminal.')
+    return p.stdout or ''
+def listen(cmd,folder):
+    last=''
+    with subprocess.Popen(cmd,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True) as proc:
+        for line in proc.stdout:
+            s=line.strip()
+            if s.startswith('METRIC '):point(**json.loads(s[7:]))
+            if s.startswith('SAVED '):update(saved=int(s[6:]))
+            if s.startswith('VAL '):
+                val=float(s[4:])
+                ps=current['points']
+                update(val=val,points=ps[:-1]+[dict(ps[-1],val=val)] if ps else [])
+            if s:last=s
+        check(proc.wait()==0,'Treino interrompido. '+(last[:180] if cmd[0]!='colab' else 'Consulte a sessão Colab e recupere o resultado.'))
+def full(folder,cfg):
+    from task import args
+    ds=sets/cfg['dataset']
+    if cfg['mode']=='cpu':
+        if not (folder/'cache/index.json').exists():
+            if (folder/'cache').exists():shutil.rmtree(folder/'cache')
+            listen([sys.executable,'prepare.py',str(ds),str(folder/'cache')],folder)
+        update(phase='Treinando na CPU')
+        listen([sys.executable,'-u','train.py',*args(cfg,folder)],folder)
+        return
+    check(shutil.which('colab'),'Abra hierjepa5 colab para retomar')
+    session=current['session'];remote='/content/'+folder.name
+    if not current.get('reserved'):
+        if current.get('saved'):check(cfg['drive'],'Sem checkpoint no Drive')
+        update(phase='Solicitando '+cfg['gpu'])
+        cli('new','-s',session,'--gpu',cfg['gpu'])
+        update(reserved=True)
+    if cfg['drive']:
+        update(phase='Autorize o Drive no terminal')
+        cli('drivemount','-s',session,interactive=True)
+    update(phase='Enviando dados ao Colab')
+    with zipfile.ZipFile(folder/'send.zip','w',zipfile.ZIP_DEFLATED) as z:
+        for f in ['hj5.py','prepare.py','tokens.py','train.py','bpe.json','task.py']:z.write(base/f,f)
+        for f in ('train.jsonl','dev.jsonl'):z.write(ds/f,'dataset/'+f)
+        z.writestr('config.json',json.dumps(dict(cfg,minstep=current.get('saved',0))))
+    cli('upload','-s',session,str(folder/'send.zip'),remote+'.zip')
+    if (folder/'pause').exists():raise ValueError('Pausa antes do treino. Confira a GPU reservada.')
+    script=folder/'run.py'
+    script.write_text(f"""from pathlib import Path
+import zipfile,subprocess,sys
+root=Path({remote!r})
+(root/'pause').unlink(missing_ok=True)
+with zipfile.ZipFile(str(root)+'.zip') as z:z.extractall(root)
+subprocess.run([sys.executable,'-u','task.py'],cwd=root,check=True)
+""")
+    update(phase='Treinando no Colab')
+    listen(['colab','exec','-s',session,'--timeout','86400','-f',str(script)],folder)
+    pull(folder)
+def pull(folder):
+    remote='/content/'+folder.name
+    for f in ['result.json','modelo.hj5']:
+        tmp=folder/(f+'.download')
+        cli('download','-s',current['session'],remote+'/'+f,str(tmp))
+        tmp.replace(folder/f)
+    info=json.loads((folder/'result.json').read_text())
+    check(info['sha']==hashlib.sha256((folder/'modelo.hj5').read_bytes()).hexdigest(),'Download incompleto')
+    update(saved=info['step'],step=info['step'])
+def work(op):
+    global busy
+    folder=jobs/current['id'];cfg=current['cfg']
+    try:
+        if op=='stop':
+            cli('stop','-s',current['session']);update(reserved=False,phase='GPU encerrada');return
+        if op=='pull':pull(folder)
+        elif cfg['mode']=='light':local(folder,cfg)
+        else:full(folder,cfg)
+        dest=folder/'modelo.hj5'
+        header(dest);Reader(dest).close()
+        tmp=models/(folder.name+'.tmp');shutil.copyfile(dest,tmp);tmp.replace(tmp.with_suffix('.hj5'))
+        complete=current.get('saved',0)>=cfg['steps']
+        update(phase='Concluído' if complete else 'Pausado',finished=complete)
+        if complete and current.get('reserved'):
+            cli('stop','-s',current['session']);update(reserved=False)
+    except Exception as e:update(phase='Verifique a execução',error=str(e)[:300])
+    finally:
+        with lock:busy=False
+def action(a):
+    global current,busy
+    op=a['op']
+    with lock:
+        if op=='pause':
+            check(busy,'Nenhum treino ativo')
+            f=jobs/current['id']/'pause';f.touch()
+            if current.get('reserved'):cli('upload','-s',current['session'],str(f),'/content/'+current['id']+'/pause')
+            update(phase='Pausa solicitada');return
+        check(not busy,'Já existe uma operação ativa')
+        if op in ('start','select'):check(not current.get('reserved'),'Encerre a sessão anterior')
+        if op=='select':
+            current=readjob(jobs/name(a['id']));return
+        if op=='start':
+            cfg={k:a[k] for k in ('mode','model','dataset','steps','save','ctx','loops','lr','size','memory','predict','reg','gpu','drive')}
+            check(cfg['mode'] in ['light','cpu','cloud'] and cfg['size'] in ['mini','50M'] and cfg['gpu'] in ['T4','L4','A100'],'Perfil inválido')
+            for k,lo,hi in [('steps',1,500000),('ctx',16,131072),('save',1,10000),('loops',1,4)]:
+                check(type(cfg[k])==int and lo<=cfg[k]<=hi,'Confira '+k)
+            check(0<float(cfg['lr'])<=2,'Taxa inválida')
+            cfg['lr']=float(cfg['lr'])
+            if cfg['mode']=='cloud':check(a.get('confirmed') is True,'Confirme o envio ao Colab')
+            model(cfg['model']);check((sets/name(cfg['dataset'])/'meta.json').is_file(),'Dataset ausente')
+            check(cfg['mode']!='cloud' or shutil.which('colab'),'Abra hierjepa5 colab')
+            check(cfg['mode']!='cpu' or importlib.util.find_spec('torch'),'Abra hierjepa5 cpu')
+            key=time.strftime('v5-%Y%m%d-%H%M%S-')+secrets.token_hex(2)
+            (jobs/key).mkdir()
+            current=dict(id=key,cfg=cfg,phase='Preparando',session='hj'+secrets.token_hex(5),points=[],step=0,saved=0)
+        elif op=='resume':
+            check(current and not current.get('finished'),'Selecione uma execução incompleta')
+            if current['cfg']['mode']=='cpu':check(importlib.util.find_spec('torch'),'Abra hierjepa5 cpu')
+            (jobs/current['id']/'pause').unlink(missing_ok=True)
+            if current['cfg']['mode']=='cloud':check(current.get('reserved') or current['cfg']['drive'],'Sem cache no Drive')
+        elif op in ['stop','pull']:check(current.get('reserved'),'Sem sessão')
+        else:raise ValueError('Operação desconhecida')
+        update(error='',phase='Preparando')
+        busy=True
+        threading.Thread(target=work,args=(op,),daemon=True).start()
+
+def ram():
+    try:
+        return int(Path('/proc/self/status').read_text().split('VmRSS:')[1].split()[0])/1024
+    except Exception:return None

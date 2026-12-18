@@ -1,0 +1,8 @@
+Gradientes finitos, JEPA em 16 e 128 tokens 1.9698492288589478
+Causalidade OK. Erro máximo C++ vs PyTorch com pesos INT4 1.3113021850585938e-06
+Leitura incremental de 131.072 tokens OK em modelo mínimo aleatório
+Retropropagação com recomputação em 4096 OK
+INT4, resposta completa O código é {}. Qual é o c 37 tokens 10 /10
+INT4, resposta completa Repita apenas este número 19 tokens 10 /10
+INT4, resposta completa O código é {}. texto text 408 tokens 10 /10
+INT4, resposta completa O código é {}. texto text 3096 tokens 2 /10

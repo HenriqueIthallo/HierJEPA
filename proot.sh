@@ -1,16 +1,10 @@
-#!/usr/bin/env bash
-set -euo pipefail
+set -eu
 cd "$(dirname "$0")"
-if ! command -v pkg >/dev/null; then
-    echo 'No Linux, instale google-colab-cli em um ambiente virtual com Python 3.12+ e execute bash iniciar.sh.'
-    exit 1
+command -v proot-distro >/dev/null || pkg install -y proot-distro
+distro="${HIER_DISTRO:-hier-colab}"
+if ! proot-distro login "$distro" -- /bin/true >/dev/null 2>&1; then
+  [[ "$distro" = hier-colab ]] || exit 1
+  proot-distro install ubuntu:24.04 --name hier-colab
 fi
-if ! command -v proot-distro >/dev/null; then pkg install -y proot-distro; fi
-name="${HIER_DISTRO:-hier-colab}"
-if ! proot-distro login "$name" -- /bin/true >/dev/null 2>&1; then
-   if [[ "$name" != hier-colab ]]; then echo 'Distribuição indicada não encontrada.'; exit 1; fi
-   proot-distro install ubuntu:24.04 --name hier-colab
-fi
-data="${JEPA_HOME:-$HOME/.hierjepa4/data}"
-mkdir -p "$data"
-exec proot-distro login "$name" --bind "$(pwd -P):/mnt/hjsrc" --bind "$data:/mnt/hjdata" -- /bin/bash /mnt/hjsrc/linux-colab.sh
+mkdir -p "$HOME/.hierjepa5/data"
+exec proot-distro login "$distro" --bind "$PWD:/mnt/hj5" --bind "$HOME/.hierjepa5/data:/mnt/hjdata" -- /bin/bash /mnt/hj5/linux.sh "$1"

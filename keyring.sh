@@ -13,4 +13,5 @@ keyring.set_password("hierjepa-test","local","ok")
 assert keyring.get_password("hierjepa-test","local")=="ok"
 keyring.delete_password("hierjepa-test","local")
 PY
-bash iniciar.sh
+python app.py
+
