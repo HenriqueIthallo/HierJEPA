@@ -85,7 +85,7 @@ function plot(points){
  put('legend','Verde · treino'+(key==='ce'?'   /   Lilás · validação':'')+'   ·   '+new Set(xs).size+' passos registrados')
 }
 let initializedTuning=false
-function options(){return {interval:+$('interval').value,precision:$('precision').value,compare:$('compare').checked}}
+function options(){return {gpu:$('gpu').value,fused:$('fused').checked,interval:+$('interval').value,precision:$('precision').value,compare:$('compare').checked}}
 function show(){
  const info=local.info||{},r=cloud?remote.result||{}:local,working=cloud?remote.working:['preparing','training','pausing'].includes(info.phase)
  const mon=cloud?remote.monitor||{}:{},m=mon.meta||{}
@@ -117,11 +117,25 @@ function show(){
  hide('watch',!cloud||working||!remote.session||!remote.pending||!remote.cli)
  if(cloud&&!initializedTuning&&remote.phase){
   initializedTuning=true
+  $('gpu').value=remote.gpu||'T4'
+  $('fused').checked=remote.tuning?.fused!==false
   if(remote.tuning){$('interval').value=remote.tuning.interval;$('precision').value=remote.tuning.precision;$('compare').checked=remote.tuning.compare}
  }
  const resumeOnly=cloud&&remote.session
  const anchor=resumeOnly?$('detail'):$('driveLine')
- if(anchor.nextElementSibling!==$('tuning'))anchor.after($('tuning'))
+ if(anchor.nextElementSibling!==$('hardware'))anchor.after($('hardware'),$('tuning'))
+ const ready=!!remote.portable&&remote.portable===r.step
+ const locked=!!resumeOnly&&!ready
+ hide('hardware',!cloud||working||remote.pending||resumeOnly&&$('resume').hidden)
+ hide('stage',!locked||!remote.drive||!r.step)
+ $('gpu').disabled=locked
+ if(locked)$('gpu').value=remote.gpu||'T4'
+ put('gpuHint',locked?(remote.drive?'Prepare uma cópia no Drive para trocar de GPU.':'Troca indisponível sem checkpoint no Drive.'):resumeOnly?'Cópia verificada. Escolha a GPU e toque em Continuar.':'Disponibilidade e tarifa variam por GPU.')
+ hide('cost',!cloud)
+ if(cloud&&$('tariff').dataset.device!==(remote.gpu||'T4')){
+  $('tariff').dataset.device=remote.gpu||'T4'
+  $('tariff').value=''
+ }
  hide('tuning',!cloud||working||remote.pending||resumeOnly&&$('resume').hidden)
  hide('openColab',!cloud||!remote.session||!remote.cli)
  hide('reconnect',!cloud||!remote.session||!remote.cli||working)
@@ -141,8 +155,10 @@ function show(){
   put('checkpoint',num(saved)&&saved>0?'Salvo · '+fmt(saved):'')
   const rate=cloud&&last.overall>0?last.overall:last.rate
   const eta=working&&!pausing&&!late&&last.rate>0&&step<goal&&(!cloud||busy&&m.stage==='Treinando')?(goal-step)*(cloud?last.context*last.batch/rate:1/last.sps):null
+  const tariff=Number($('tariff').value.replace(',','.'))
+  put('estimate',!num(eta)?'Aguardando velocidade de treino.':tariff>0&&num(tariff)?'≈ '+fmt(tariff*eta/3600,2)+' unidades até o fim, se o ritmo e a tarifa se mantiverem.':'Informe a tarifa individual. O total de várias sessões pode distorcer a conta.')
   $('stats').replaceChildren(...[['Erro de treino',fmt(last.ce,3)],['Validação'+(num(valStep)?' · '+fmt(valStep):''),fmt(m.val??validation.val,3)],['Tokens/s',fmt(last.rate,1)],['Treino restante',num(eta)?'≈ '+duration(eta):'—']].map(([k,v])=>{const cell=node('div','');cell.append(node('small',k),node('b',v));return cell}))
-  const rows=[['Dispositivo',cloud?m.device||r.device:'CPU'],['Parâmetros',m.params??r.params],['Contexto',last.context??(cloud?r.context:local.c?.T)],['Lote',last.batch??(cloud?undefined:local.c?.batch)],['Média da execução',num(last.overall)?fmt(last.overall,1)+' tok/s':null],['Tokens processados',last.tokens??r.tokens],['Perda total',fmt(last.loss,4)],['JEPA',fmt(last.jepa,4)],['Gradiente',fmt(last.grad,4)],['Taxa de aprendizado',num(last.lr)?last.lr.toExponential(2):'—'],['Precisão',m.precision],['Microlote',m.micro],['Compilação',num(m.compiled)?(m.compiled?'Ativa':'Desligada'):null],['GPU em uso',cloud?(num(m.util)?fmt(m.util)+'%':'Sem leitura'):null],['Pico alocado',num(m.peak)?fmt(m.peak)+' MiB':null],['Memória GPU',num(m.vram)?fmt(m.vram)+' / '+fmt(m.capacity)+' MiB':null],['RAM do processo',num(m.ram)?fmt(m.ram)+' MiB':!cloud&&num(local.sensors?.ram)?fmt(local.sensors.ram)+' MiB':null],['Destino',cloud?(remote.drive?'Google Drive':'Disco temporário'):'Celular'],['Execução',cloud?remote.run:info.name],['Arquivo na máquina',cloud&&remote.run?'/content/'+remote.run+'/atividade.log':null]]
+  const rows=[['Dispositivo',cloud?m.device||r.device:'CPU'],['Parâmetros',m.params??r.params],['Contexto',last.context??(cloud?r.context:local.c?.T)],['Lote',last.batch??(cloud?undefined:local.c?.batch)],['Média da execução',num(last.overall)?fmt(last.overall,1)+' tok/s':null],['Tokens processados',last.tokens??r.tokens],['Perda total',fmt(last.loss,4)],['JEPA',fmt(last.jepa,4)],['Gradiente',fmt(last.grad,4)],['Taxa de aprendizado',num(last.lr)?last.lr.toExponential(2):'—'],['Precisão',m.precision],['AdamW',num(m.fused)?(m.fused?'Fundido':'Padrão'):null],['Microlote',m.micro],['Compilação',num(m.compiled)?(m.compiled?'Ativa':'Desligada'):null],['GPU em uso',cloud?(num(m.util)?fmt(m.util)+'%':'Sem leitura'):null],['Pico alocado',num(m.peak)?fmt(m.peak)+' MiB':null],['Memória GPU',num(m.vram)?fmt(m.vram)+' / '+fmt(m.capacity)+' MiB':null],['RAM do processo',num(m.ram)?fmt(m.ram)+' MiB':!cloud&&num(local.sensors?.ram)?fmt(local.sensors.ram)+' MiB':null],['Destino',cloud?(remote.drive?'Google Drive':'Disco temporário'):'Celular'],['Execução',cloud?remote.run:info.name],['Arquivo na máquina',cloud&&remote.run?'/content/'+remote.run+'/atividade.log':null]]
   $('extra').replaceChildren(...rows.filter(([,v])=>v!=null).flatMap(([k,v])=>[node('dt',k),node('dd',num(v)?fmt(v):v)]))
   plot(points)
  }
@@ -164,16 +180,22 @@ function refresh(){
 click('start',async()=>{
  if(cloud){
   if(!remote.cli)throw Error('Abra hierjepa4 colab no Termux.')
-  if(!confirm('Solicitar uma GPU T4 para '+$('goal').value+' passos? O uso pode consumir recursos mesmo sem o celular conectado. Se houver erro, confira a sessão e encerre a GPU.'))return
+  if(!confirm('Solicitar uma GPU '+$('gpu').value+' para '+$('goal').value+' passos? O uso pode consumir recursos mesmo sem o celular conectado. Se houver erro, confira a sessão e encerre a GPU.'))return
   if(+$('goal').value>300&&!confirm('Treino longo. Pode exigir várias sessões e muitas horas. Continuar?'))return
   await api('cloud',{op:'new',...options(),steps:+$('goal').value,large:$('data').value==='large',profile:$('profile').value,drive:$('drive').checked})
  }else await api('new',{dataset:'chat',mode:'instruction',d:32,m:32,z:16,L:2,K:2,T:48,batch:2,seed:23,rolls:4,gr:1,ng:256,hop:4,span:16,vocab:512,steps:+$('goal').value,lr:.002})
  await refresh();$('progress').scrollIntoView({block:'start'})
 })
+$('tariff').oninput=show
+click('stage',async()=>{
+ if(confirm('Copiar os dados tokenizados deste treino para o Drive? Reserve espaço adicional. A máquina continua ativa durante a cópia.'))await api('cloud',{op:'stage'})
+})
 for(const op of ['pause','resume','stop','pull','forget','link'])click(op,async()=>{
  if(cloud&&op==='stop'&&!confirm('Encerrar a máquina? Sem cópia no Drive, o progresso remoto será perdido.'))return
- if(cloud&&op==='resume'&&!confirm('Continuar do checkpoint? A GPU pode continuar consumindo recursos sem o celular até a meta, a pausa ou o fim da sessão.'))return
- await api(cloud?'cloud':op,{op:op==='link'?'connect':op,...(cloud&&op==='resume'?options():{})})
+ const swap=!!(cloud&&op==='resume'&&remote.session&&$('gpu').value!==(remote.gpu||'T4'))
+ if(swap&&!confirm('Encerrar '+(remote.gpu||'T4')+' e solicitar '+$('gpu').value+'? A reserva pode falhar e a tarifa pode mudar. O progresso salvo fica no Drive.'))return
+ if(!swap&&cloud&&op==='resume'&&!confirm('Continuar do checkpoint em '+$('gpu').value+'? A GPU pode continuar consumindo recursos sem o celular até a meta, a pausa ou o fim da sessão.'))return
+ await api(cloud?'cloud':op,{op:op==='link'?'connect':op,...(cloud&&op==='resume'?{...options(),switch:swap}:{})})
 })
 click('watch',()=>api('cloud',{op:'watch'}))
 click('reconnect',()=>api('cloud',{op:'connect'}))

@@ -22,8 +22,11 @@ class Model(nn.Module):
         h=self.emb(x)
         for j,layer in enumerate(self.layers):
             lag=1<<j
-            prev=F.pad(h[:,:-lag],(0,0,lag,0)) if lag<h.shape[1] else torch.zeros_like(h)
-            h=h+0.10*torch.tanh(layer(norm(h+self.gate[j].sigmoid()*prev)))
+            mixed=h
+            if lag<h.shape[1]:
+                prev=F.pad(h[:,:-lag],(0,0,lag,0))
+                mixed=torch.addcmul(h,self.gate[j].sigmoid(),prev)
+            h=h+0.10*torch.tanh(layer(norm(mixed)))
         return norm(h)
     def forward(self,x,y,weight=.08):
         h=self.encode(x)

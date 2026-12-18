@@ -13,10 +13,12 @@ def restore(folder,device):
         if file.is_file() and sha(file)==p.read_text():
             return torch.load(file,map_location=device,weights_only=True)
     if list(folder.glob('s*.ok')):raise ValueError('Nenhuma cópia válida. Preserve a pasta para recuperação.')
-def train(folder,cache,profile='teste',goal=3,large=False,seconds=0,ctx=8192,seed=23,aux=.08,chunk=0,precision="auto",interval=300,compare=False,pause_file=None,min_step=0):
+def train(folder,cache,profile='teste',goal=3,large=False,seconds=0,ctx=8192,seed=23,aux=.08,chunk=0,precision="auto",interval=300,compare=False,pause_file=None,min_step=0,fused=True,expected_gpu=None):
     folder=Path(folder);folder.mkdir(parents=True,exist_ok=True)
     d=WIDTH[profile];gpu=torch.cuda.is_available()
     name=torch.cuda.get_device_name(0) if gpu else 'CPU'
+    if expected_gpu and expected_gpu not in name.upper():
+        raise RuntimeError(f'GPU recebida {name} diferente da solicitada {expected_gpu}.')
     emit('motor',f'{name} • {profile} • {count(d):,} parâmetros'.replace(',','.'),device=name,params=count(d),chunk=chunk,
          capacity=round(torch.cuda.get_device_properties(0).total_memory/2**20) if gpu else None)
     cache=Path(cache);meta=prepare(cache,large)
@@ -33,7 +35,10 @@ def train(folder,cache,profile='teste',goal=3,large=False,seconds=0,ctx=8192,see
     emit('etapa','Verificando checkpoints e preparando o modelo')
     cp=restore(folder,'cpu')
     if cp and cp['config']!=config:raise ValueError('Configuração alterada. Escolha outra sessão.')
-    m=Model(d).to(device);opt=torch.optim.AdamW(m.parameters(),lr=.001,weight_decay=.01,foreach=False)
+    m=Model(d).to(device)
+    fused=bool(fused and gpu)
+    opt=torch.optim.AdamW(m.parameters(),lr=.001,weight_decay=.01,foreach=False,fused=fused)
+    emit('etapa','AdamW fundido' if fused else 'AdamW padrão')
     if not cp and min_step:raise ValueError('Checkpoint ausente. Retomada cancelada para proteger o progresso.')
     dtype=perf.precision(device,precision)
     scaler=torch.amp.GradScaler('cuda',enabled=dtype==torch.float16,init_scale=4096.)
@@ -44,7 +49,10 @@ def train(folder,cache,profile='teste',goal=3,large=False,seconds=0,ctx=8192,see
         step,tokens,last=cp['step'],cp['tokens'],cp['chunk']
         if step<min_step:raise ValueError('Checkpoint anterior ao passo salvo. Confira a pasta antes de continuar.')
         emit('etapa',f'Retomando do passo {step}')
-        m.load_state_dict(cp['weights']);opt.load_state_dict(cp['opt'])
+        m.load_state_dict(cp['weights'])
+        # AdamW restores old flags and assigns step tensors according to those flags.
+        for group in cp['opt']['param_groups']:group.update(fused=fused,foreach=False)
+        opt.load_state_dict(cp['opt'])
         if scaler.is_enabled() and cp.get('scaler'):scaler.load_state_dict(cp['scaler'])
         del cp
     if (chunk and last>=chunk) or step>=goal:
@@ -66,6 +74,7 @@ def train(folder,cache,profile='teste',goal=3,large=False,seconds=0,ctx=8192,see
     pause=Path(pause_file) if pause_file else folder/'pause'
     if gpu:torch.cuda.reset_peak_memory_stats()
     start=time.monotonic();initial=tokens;lastsave=start
+    probe=start;probe_tokens=tokens;measured=False
     previous=None;mb=None;fn=m;util=None
     first=step;tick=start;prev=tokens
     emit('etapa',f'Iniciando bloco {chunk} no passo {step} de {goal}')
@@ -78,7 +87,7 @@ def train(folder,cache,profile='teste',goal=3,large=False,seconds=0,ctx=8192,see
                 mb=perf.initial_micro(b,t,d,torch.cuda.mem_get_info()[0]) if gpu else b
                 fn=perf.benchmark(m,x,y,aux,mb,dtype) if compare else m
                 emit('etapa',f'Contexto {t} • lote {b} • microlote {mb}')
-                tick=time.monotonic();prev=tokens
+                tick=probe=time.monotonic();prev=probe_tokens=tokens;probe_step=step;measured=False
             lr=(.001 if d<=224 else .00035)*min(1.,(step+1)/min(100,max(1,goal//20)))
             for g in opt.param_groups:g['lr']=lr
             retries=0
@@ -118,11 +127,14 @@ def train(folder,cache,profile='teste',goal=3,large=False,seconds=0,ctx=8192,see
                 vram=round(torch.cuda.memory_allocated()/2**20,1) if gpu else None
                 try:ram=round(int(Path('/proc/self/statm').read_text().split()[1])*os.sysconf('SC_PAGE_SIZE')/2**20)
                 except Exception:ram=None
+                if not measured and step-probe_step>=10 and stamp-probe>=5:
+                    measured=True
+                    emit('etapa',f'Medição automática • {t} de contexto • {(tokens-probe_tokens)/(stamp-probe):.0f} tokens/s')
                 util=pipeline.measure()
                 peak=round(torch.cuda.max_memory_allocated()/2**20,1) if gpu else None
                 emit('treino',f'Passo {step}/{goal} • CE {ce.item():.4f} • {speed:.0f} tokens/s',
                      step=step,goal=goal,tokens=tokens,rate=speed,overall=round((tokens-initial)/max(.001,stamp-start),1),ce=ce.item(),loss=loss.item(),jepa=pred.item(),
-                     grad=grad.item(),lr=lr,context=t,peak=peak,util=util,micro=mb,precision=mode,compiled=int(fn is not m),batch=b,elapsed=round(stamp-start,2),vram=vram,ram=ram,chunk=chunk)
+                     grad=grad.item(),lr=lr,context=t,peak=peak,util=util,fused=int(fused),micro=mb,precision=mode,compiled=int(fn is not m),batch=b,elapsed=round(stamp-start,2),vram=vram,ram=ram,chunk=chunk)
                 tick=stamp;prev=tokens
             if checkpoint:
                 emit('etapa',f'Validando o passo {step}')

@@ -56,7 +56,7 @@ def run(*args,interactive=False,timeout=900):
     return tail
 def pack(path):
     with zipfile.ZipFile(path,'w',zipfile.ZIP_DEFLATED) as z:
-        for f in ['tokens.py','bpe.json','model.py','data.py','train.py','events.py','performance.py']:
+        for f in ['tokens.py','bpe.json','model.py','data.py','train.py','events.py','performance.py','transfer.py']:
             z.write(ROOT/'v4'/f,'v4/'+f)
         z.write(ROOT/'corpus'/'Conversas-PTBR-12k.jsonl.gz','corpus/Conversas-PTBR-12k.jsonl.gz')
 def download(name):
@@ -71,7 +71,7 @@ def stop(name):
 def block_script(dest,rid,job,chunk):
     options=dict(profile=job['profile'],goal=job['goal'],large=job['large'],chunk=chunk,
                  min_step=max(job.get('confirmed',0),(job.get('result') or {}).get('step',0)),**job.get('tuning',{}))
-    params=dict(attempt=job.get('pending') or secrets.token_hex(8),drive=job['drive'],options=options)
+    params=dict(gpu=job.get('gpu'),portable=bool(job.get('portable')),attempt=job.get('pending') or secrets.token_hex(8),drive=job['drive'],options=options)
     return (ROOT/'v4'/'runner.py').read_text()+f"\nexecute({dest!r},{params!r})\n"
 
 def tuning(args):
@@ -79,7 +79,26 @@ def tuning(args):
     precision=args.get('precision','auto')
     if seconds not in (120,300,600,900) or precision not in ('auto','fp32','fp16'):
         raise ValueError('Ajustes de desempenho inválidos.')
-    return dict(interval=seconds,precision=precision,compare=args.get('compare') is True)
+    return dict(interval=seconds,precision=precision,compare=args.get('compare') is True,fused=args.get('fused',True) is True)
+
+def selected_gpu(args):
+    gpu=args.get('gpu','T4')
+    if gpu not in ('T4','L4','A100'):raise ValueError('GPU inválida.')
+    return gpu
+
+def prepare_switch(name):
+    rid=job['run']
+    step=(job.get('result') or {}).get('step',0)
+    if not name or not job.get('drive') or not step or step!=job.get('confirmed',step) or not re.fullmatch('hj[0-9a-f]+',rid):
+        raise ValueError('Pause e confirme o checkpoint no Drive antes de preparar a troca.')
+    update(phase='Verificando checkpoint e copiando cache para o Drive')
+    with tempfile.TemporaryDirectory() as td:
+        script=Path(td)/'stage.py'
+        script.write_text((ROOT/'v4'/'transfer.py').read_text()+f"\nstage('/content/{rid}','/content/drive/MyDrive/HierJEPA/{rid}',{step})\n")
+        out=run('exec','-s',name,'--timeout','1800','-f',str(script),timeout=1850)
+        if not re.search(r'CACHE5 '+str(step)+r'\b',out):raise RuntimeError('Cópia não confirmada. Preserve a máquina.')
+    update(portable=step,phase='Cópia verificada • escolha a próxima GPU')
+
 
 def pause_remote(name,rid,tag):
     with tempfile.TemporaryDirectory() as tmp:
@@ -174,20 +193,34 @@ def task(op,args):
             dest='/content/'+job['run']
             return finish(name,dest,*recover(name,dest,job['pending']))
         if job.get('pending'):raise ValueError('Use Acompanhar sessão antes de iniciar outra execução.')
+        if op=='stage':return prepare_switch(name)
         if op not in ('new','resume'):raise ValueError('Nenhuma sessão ativa.')
         options=tuning(args)
+        gpu=selected_gpu(args)
         if op=='new':
             if name:raise ValueError('Encerre a máquina anterior.')
             profile=args['profile'];goal=args['steps']
             if profile not in profiles or type(goal)!=int or not 1<=goal<=500000:raise ValueError('Perfil ou duração inválidos.')
-            update(run=time.strftime('hj%Y%m%d%H%M%S')+secrets.token_hex(2),result={},pending='',confirmed=0,chunk=0,profile=profile,goal=goal,large=args.get('large') is True,drive=args.get('drive') is True,remote='',sha='')
+            update(run=time.strftime('hj%Y%m%d%H%M%S')+secrets.token_hex(2),result={},pending='',portable=0,confirmed=0,chunk=0,profile=profile,goal=goal,large=args.get('large') is True,drive=args.get('drive') is True,remote='',sha='')
         if not job.get('run'):raise ValueError('Comece um treino primeiro.')
+        if name and gpu!=job.get('gpu','T4'):
+            if not job.get('portable') or job['portable']!=job.get('result',{}).get('step'):
+                raise ValueError('Prepare a troca de GPU primeiro.')
+            if args.get('switch') is not True:raise ValueError('Confirme a troca de máquina.')
+            update(phase='Liberando a máquina anterior após a cópia')
+            stop(name)
+            name=''
         if not name:
             if op=='resume' and not job['drive']:raise ValueError('Sem cópia no Drive. Inicie um novo teste.')
             name='hj'+secrets.token_hex(5)
-            update(phase='Solicitando GPU')
+            update(phase='Solicitando '+gpu,gpu=gpu,sha='',remote='')
             update(session=name)
-            run('new','-s',name,'--gpu','T4')
+            try:run('new','-s',name,'--gpu',gpu)
+            except Exception:
+                try:listing=run('sessions',timeout=45)
+                except Exception:listing=None
+                if listing is not None and name not in listing:update(session='')
+                raise RuntimeError('Reserva de '+gpu+' não confirmada. Confira as sessões do Colab antes de tentar novamente.')
         else:
             sessions=run('sessions')
             if name not in sessions:raise ValueError('Sessão ausente. Verifique no Colab antes de desvincular.')
@@ -195,7 +228,7 @@ def task(op,args):
         if job['drive']:
             update(phase='Autorize o Drive no terminal')
             run('drivemount','-s',name,interactive=True)
-        if job['large']:
+        if job['large'] and not job.get('portable'):
             update(phase='Preparando leitor de dados');run('install','-s',name,'datasets')
         rid=job['run'];dest='/content/'+rid
         with tempfile.TemporaryDirectory() as td:
@@ -243,7 +276,7 @@ def action(a):
         if op=='forget':
             if job.get('session') and job['session'] in run('sessions'):raise ValueError('A sessão continua ativa. Encerre primeiro.')
             update(session='',pending='',phase='Sessão desvinculada',error='');return {}
-        if op not in ('connect','stop','pull','new','resume','watch'):raise ValueError('Operação inválida.')
+        if op not in ('connect','stop','pull','new','resume','watch','stage'):raise ValueError('Operação inválida.')
         running=True;pause.clear();update(error='')
         threading.Thread(target=task,args=(op,a),daemon=True).start();return {}
 def chat(a):

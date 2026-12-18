@@ -63,7 +63,7 @@ class Monitor:
             if not isinstance(row,dict):raise ValueError()
             kind=row.get('kind')
             if kind not in ('dados','treino','validacao','salvo','motor','etapa','erro','sinal'):raise ValueError()
-            numbers={k:v for k,v in row.items() if k in ('step','goal','tokens','ce','val','rate','overall','jepa','lr','grad','loss','context','params','vram','capacity','batch','chunk','elapsed','ram','done','total','micro','peak','util','compiled') and type(v) in (float,int) and math.isfinite(v)}
+            numbers={k:v for k,v in row.items() if k in ('step','goal','tokens','ce','val','rate','overall','jepa','lr','grad','loss','context','params','vram','capacity','batch','chunk','elapsed','ram','done','total','fused','micro','peak','util','compiled') and type(v) in (float,int) and math.isfinite(v)}
         except (ValueError,TypeError,OverflowError):
             self.log('erro','Evento incompleto. Aguardando o próximo.');return
         with self.lock:
@@ -73,14 +73,14 @@ class Monitor:
             if isinstance(tag,str) and type(seq) is int:
                 if tag==self.meta.get('attempt') and seq<=self.meta.get('seq',0):return
                 if tag!=self.meta.get('attempt'):
-                    for key in ('util','peak','vram','precision','compiled','micro'):self.meta.pop(key,None)
+                    for key in ('util','peak','vram','precision','compiled','micro','fused','device','capacity'):self.meta.pop(key,None)
                 self.meta.update(attempt=tag,seq=seq)
                 if type(row.get('at')) in (float,int) and 0<row['at']<now:now=row['at']
             self.meta['signal']=now
             if row.get('precision') in ('FP32','FP16','BF16'):self.meta['precision']=row['precision']
             if kind=='sinal':return
             if kind=='motor':self.meta['device']=clean(row.get('device',''))
-            for k in ('params','capacity','chunk','vram','ram','micro','peak','compiled','util'):
+            for k in ('params','capacity','chunk','vram','ram','fused','micro','peak','compiled','util'):
                 if k in numbers:self.meta[k]=numbers[k]
             if kind in ('etapa','dados','treino','validacao','salvo','motor'):
                 self.meta['stage']='Treinando' if kind=='treino' else clean(row.get('msg',''))

@@ -34,8 +34,16 @@ def execute(root,settings):
         with zipfile.ZipFile(str(root)+'.zip') as z:z.extractall(root)
         target=Path('/content/drive/MyDrive/HierJEPA')/root.name if settings['drive'] else root/'job'
         if settings['drive'] and not Path('/content/drive/MyDrive').is_dir():raise RuntimeError('Drive ausente')
+        if settings.get('portable'):
+            event(dict(kind='etapa',msg='Conferindo e restaurando o cache do Drive'))
+            cache=target/'cache-v5'
+            import runpy
+            ns=runpy.run_path(str(root/'v4'/'transfer.py'))
+            ns['mirror'](cache,root/'dataset',json.loads((cache/'index.json').read_text()))
         opts=dict(settings['options'],folder=str(target),cache=str(root/'dataset'),pause_file=str(root/f'pause-{tag}'))
         code='import sys,json,torch; assert torch.cuda.is_available(), "GPU indisponível"; from train import train; train(**json.loads(sys.argv[1]))'
+        if settings.get('gpu'):
+            opts['expected_gpu']=settings['gpu']
         q=queue.Queue()
         with subprocess.Popen([sys.executable,'-u','-c',code,json.dumps(opts)],cwd=root/'v4',
              stdout=subprocess.PIPE,stderr=subprocess.STDOUT,encoding='utf8',errors='replace') as child:
