@@ -1,5 +1,6 @@
 """Servidor de uso individual. Restrito ao loopback, sem chamadas de IA ou CDNs."""
 from jl import *
+from v4 import bridge
 from diagnostics import *
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from urllib.parse import urlsplit,parse_qs
@@ -287,6 +288,13 @@ class HTTP(BaseHTTPRequestHandler):
     def do_GET(self):
         try:
             self.check();url=urlsplit(self.path);q={k:v[0] for k,v in parse_qs(url.query).items()};p=url.path
+            if p=='/api/cloud':return self.reply(bridge.status())
+            if p=='/api/hj4':
+                model=q['name'];require(re.fullmatch('[A-Za-z0-9_-]{1,60}',model),'Nome inválido')
+                source=bridge.HOME/(model+'.hj4')
+                with source.open('rb') as f:
+                    self.start('application/octet-stream',os.fstat(f.fileno()).st_size,attachment=source.name);shutil.copyfileobj(f,self.wfile)
+                return
             if p=='/api/state':return self.reply(snapshot())
             if p=='/api/catalog':return self.reply(dict(sets=catalog(),models=listmodels(),presets=PRESETS,limit=LIMIT))
             if p=='/api/preview':
@@ -301,7 +309,7 @@ class HTTP(BaseHTTPRequestHandler):
                 return
             if p=='/api/tokenizer':
                 b=dump(dict(format='JL-BPE-v1',special=SPECIAL,merges=net.tok.merges));self.start('application/json',len(b),attachment='tokenizer.json');self.wfile.write(b);return
-            page={'/':('index.html','text/html'),'/app.js':('app.js','application/javascript'),'/ui.css':('ui.css','text/css'),'/mark.svg':('mark.svg','image/svg+xml')}.get(p)
+            page={'/':('simple.html','text/html'),'/simple.css':('simple.css','text/css'),'/simple.js':('simple.js','application/javascript'),'/avancado':('index.html','text/html'),'/app.js':('app.js','application/javascript'),'/ui.css':('ui.css','text/css'),'/mark.svg':('mark.svg','image/svg+xml')}.get(p)
             if not page:return self.reply({'error':'Rota inexistente'},404)
             b=(BASE/'web'/page[0]).read_bytes().replace(b'__AUTH__',AUTH.encode())
             self.start(page[1]+'; charset=utf-8',len(b));self.wfile.write(b)
@@ -311,7 +319,16 @@ class HTTP(BaseHTTPRequestHandler):
         try:
             self.check();require(secrets.compare_digest(self.headers.get('X-Lab',''),AUTH),'Atualize o painel e tente de novo.')
             url=urlsplit(self.path);op=url.path.removeprefix('/api/');size=int(self.headers.get('Content-Length','0'))
-            require(0<size<=({'dataset':16<<20,'import':(830 if LIMIT>10500000 else 165)<<20}.get(op,65536)),'Arquivo vazio ou maior que o permitido.')
+            require(0<size<=({'hj4':201<<20,'v4chat':262144,'dataset':16<<20,'import':(830 if LIMIT>10500000 else 165)<<20}.get(op,65536)),'Arquivo vazio ou maior que o permitido.')
+            if op=='hj4':
+                target=bridge.HOME/(unique()+'.hj4');tmp=target.with_suffix('.upload')
+                try:
+                    with tmp.open('wb') as f:
+                        while size:
+                            block=self.rfile.read(min(1<<20,size));require(block,'Incompleto');size-=len(block);f.write(block)
+                    bridge.Reader(tmp).close();os.replace(tmp,target)
+                finally:tmp.unlink(missing_ok=True)
+                return self.reply(dict(name=target.stem))
             if op=='import':
                 with lock:
                     require(not busy(),'Pause o treino antes de importar.')
@@ -330,6 +347,8 @@ class HTTP(BaseHTTPRequestHandler):
                     require(not busy(),'Pause o treino antes de importar.')
                     return self.reply(import_data(raw,q['name'][0],q['kind'][0]))
             a=json.loads(raw);require(type(a)==dict,'Pedido inválido')
+            if op=='cloud':return self.reply(bridge.action(a))
+            if op=='v4chat':return self.reply(bridge.chat(a))
             if op=='generate':
                 with lock:
                     require(not busy(),'Pause o treino para gerar.')
@@ -364,4 +383,3 @@ def serve(port=8768):
     except KeyboardInterrupt:stop.set();log('Encerrando. Aguarde o último salvamento.')
     finally:srv.server_close()
 if __name__=='__main__':serve(int(os.environ.get('PORT','8768')))
-
