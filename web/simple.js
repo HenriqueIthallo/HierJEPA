@@ -2,7 +2,7 @@
 const $=s=>document.getElementById(s),hide=(s,b)=>$(s).hidden=!!b,put=(s,v)=>$(s).textContent=v
 let cloud=false,remote={},local={},hist=[],cache='',timer
 async function api(path,body){
- const res=await fetch('/api/'+path,body?{method:'POST',headers:{'X-Lab':document.querySelector('meta[name=auth]').content},body:body instanceof File?body:JSON.stringify(body)}:{})
+ const res=await fetch('/api/'+path,body?{method:'POST',headers:{'X-Lab':document.querySelector('meta[name=auth]').content},body:body instanceof File?body:JSON.stringify(body)}:{signal:AbortSignal.timeout(10000)})
  const obj=await res.json();if(!res.ok||obj.error&&path!=='cloud')throw Error(obj.error||'Erro na operação')
  return obj
 }
@@ -21,17 +21,119 @@ function explain(){
  put('explain',cloud?($('data').value==='large'?'Busca até 100 mil conversas extras e textos públicos. A preparação pode demorar. ':'Inclui exercícios de matemática e Python. ')+($('goal').value==='3'?'O teste verifica o funcionamento.':'O tempo depende da GPU.'):'Treino local da V3 em CPU. Para testar a V4 agora, abra Conversar.')
 }
 $('here').onclick=()=>mode(false);$('there').onclick=()=>mode(true);$('data').onchange=$('goal').onchange=explain
+const num=Number.isFinite
+const fmt=(v,k=0)=>num(v)?v.toLocaleString('pt-BR',{minimumFractionDigits:k,maximumFractionDigits:k}):'—'
+const duration=v=>v<60?Math.ceil(v)+' s':v<3600?Math.ceil(v/60)+' min':Math.floor(v/3600)+' h '+Math.floor(v%3600/60)+' min'
+function node(tag,text){const el=document.createElement(tag);el.textContent=text;return el}
+let savedText='',logKey='',chartKey='',pending=null
+function journal(items){
+ const f=$('filter').value,box=$('logs')
+ const list=items.filter(x=>!f||(f==='train'?['treino','validacao','salvo'].includes(x.kind):x.kind===f))
+ const key=JSON.stringify([cloud,f,list])
+ if(logKey===key)return
+ logKey=key
+ const old=box.scrollTop,rows=[]
+ savedText=list.map(x=>{
+  const date=x.at?new Date(x.at*1000).toLocaleTimeString('pt-BR'):''
+  const el=node('div','');el.className=x.kind
+  if(date)el.append(node('time',date))
+  el.append(x.text);rows.push(el)
+  return [date,x.text].filter(Boolean).join(' ')
+ }).join('\n')
+ box.replaceChildren(...(rows.length?rows:[node('div',f?'Sem eventos neste filtro.':'Aguardando os primeiros registros…')]))
+ $('copy').disabled=$('exportlog').disabled=!rows.length
+ box.scrollTop=$('follow').checked?box.scrollHeight:old
+}
+$('follow').onchange=()=>{if($('follow').checked)$('logs').scrollTop=$('logs').scrollHeight}
+$('logs').onscroll=()=>{const b=$('logs');if(b.scrollHeight-b.scrollTop-b.clientHeight>15)$('follow').checked=false}
+$('filter').onchange=$('metric').onchange=()=>show()
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText(savedText);put('copy','Copiado');setTimeout(()=>put('copy','Copiar'),1600)}catch(e){fail(Error('Sem permissão para copiar. Use Salvar histórico.'))}}
+$('exportlog').onclick=()=>{
+ const a=document.createElement('a');a.download='HierJEPA-'+(cloud?'colab':'local')+'-'+Date.now()+'.txt'
+ a.href=URL.createObjectURL(new Blob([savedText+'\n'],{type:'text/plain;charset=utf-8'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+}
+click('openColab',async()=>{
+ const w=window.open('about:blank','_blank')
+ try{
+  if(w)w.opener=null
+  const u=new URL((await api('cloud-url',{})).url)
+  if(u.origin!=='https://colab.research.google.com'||u.pathname!=='/notebooks/empty.ipynb')throw Error('Endereço do Colab inválido.')
+  if(w&&!w.closed)w.location.replace(u.href)
+  else location.assign(u.href)
+ }catch(e){if(w)w.close();throw e}
+})
+function plot(points){
+ const key=$('metric').value
+ const data=points.filter(p=>num(p.step)&&num(p[key]))
+ const val=key==='ce'?points.filter(p=>num(p.step)&&num(p.val)):[]
+ const id=JSON.stringify([key,data,val]);if(id===chartKey)return
+ chartKey=id;put('legend','')
+ if(!data.length&&!val.length){put('chart','Ainda não há medições para esta métrica.');return}
+ const xs=data.concat(val).map(p=>p.step),ys=data.map(p=>p[key]).concat(val.map(p=>p.val))
+ const lo=Math.min(...ys),hi=Math.max(...ys),left=Math.min(...xs),right=Math.max(...xs)
+ const x=s=>left===right?181:58+251*(s-left)/(right-left),y=v=>hi===lo?72:128-110*(v-lo)/(hi-lo)
+ const line=data.map(p=>x(p.step)+','+y(p[key])).join(' ')
+ let svg='<svg viewBox="0 0 320 162" role="img" aria-label="Histórico da métrica por passo" fill="#a9bece" font-size="11">'
+ for(const v of hi===lo?[lo]:[hi,(hi+lo)/2,lo]){
+  svg+='<path stroke="#304451" stroke-dasharray="4 4" d="M58 '+y(v)+'H309"/><text x="0" y="'+(y(v)+4)+'">'+(Math.abs(v)>999||Math.abs(v)<.001&&v!==0?v.toExponential(1):fmt(v,3))+'</text>'
+ }
+ for(const step of new Set([left,right]))svg+='<text text-anchor="'+(right===left?'middle':step===left?'start':'end')+'" x="'+x(step)+'" y="152">'+fmt(step)+'</text>'
+ svg+='<polyline points="'+line+'" stroke="#82eac9" stroke-width="2" fill="none"/>'
+ for(const p of data)svg+='<circle fill="#82eac9" r="2" cx="'+x(p.step)+'" cy="'+y(p[key])+'"/>'
+ for(const p of val)svg+='<circle fill="#c4b3ff" r="3.6" cx="'+x(p.step)+'" cy="'+y(p.val)+'"/>'
+ $('chart').innerHTML=svg+'</svg>'
+ put('legend','Verde · treino'+(key==='ce'?'   /   Lilás · validação':'')+'   ·   '+new Set(xs).size+' passos registrados')
+}
 function show(){
  const info=local.info||{},r=cloud?remote.result||{}:local,working=cloud?remote.working:['preparing','training','pausing'].includes(info.phase)
- put('hint',cloud?(remote.cli?'V4 · contexto de 8.192 tokens. Autorizações podem aparecer no terminal. Pausar não libera a GPU.':'No Termux, encerre o servidor e execute hierjepa4 colab. Ou use o notebook do projeto.'):'Sem conta e sem envio de dados. O modo local treina a versão compacta anterior.')
- const phase=cloud?remote.phase:({idle:'Pronto',finished:'Concluído',training:'Treinando',paused:'Pausado',preparing:'Preparando',pausing:'Salvando',error:'Falha'}[info.phase]||info.phase)
- put('phase',phase||'Pronto');if(cloud&&remote.error)put('phase','Atenção')
- const last=cloud?r:(r.history||[]).at(-1)||{}
- const bar=document.querySelector('progress');bar.max=r.goal||1;bar.value=r.step||0
- put('detail',[(cloud?remote.error:info.msg)||'',cloud&&remote.session?'Máquina reservada · '+remote.session:'',r.step?'Passo '+r.step+' de '+r.goal:'',last.ce!=null?'Erro de treino '+last.ce.toFixed(3):'',last.val!=null?'Erro de validação '+last.val.toFixed(3):'',r.rate?'Ritmo '+r.rate+' tokens/s':'',cloud&&working?'Dados atualizados ao final de cada bloco.':''].filter(Boolean).join('\n'))
- hide('pause',!working);hide('resume',working||(cloud?(!remote.run||r.step>=remote.goal||(!remote.session&&!remote.drive)):info.phase!=='paused'))
+ const mon=cloud?remote.monitor||{}:{},m=mon.meta||{}
+ const events=cloud?mon.events||[]:(local.logs||[]).map(text=>({text,kind:/Falha/i.test(text)?'erro':/Passo|salvo/i.test(text)?'treino':'painel'}))
+ const points=cloud?(mon.points?.length?mon.points:r.step?[r]:[]):(local.history||[]).map(p=>({...p,jepa:p.pred,grad:p.norm,rate:p.tps}))
+ const last=points.at(-1)||{},step=cloud?last.step??r.step:r.step,goal=cloud?remote.goal:r.goal
+ const saved=cloud?m.saved??r.step:info.saved,validation=points.findLast(p=>num(p.val))||{}
+ const run=cloud?remote.run:info.phase!=='idle',busy=cloud&&working&&/^Executando/.test(remote.phase)
+ const pausing=cloud?remote.pausing:info.phase==='pausing',err=cloud?remote.error:info.msg
+ const age=m.signal?Math.max(0,Math.floor(Date.now()/1000-m.signal)):null,late=busy&&(age>40||(!num(age)&&m.requested&&Date.now()/1000-m.requested>40))
+ const phase=cloud?(busy&&m.stage?m.stage:remote.phase):({idle:'Pronto',finished:'Concluído',training:'Treinando',paused:'Pausado',preparing:'Preparando',pausing:'Salvando',error:'Falha'}[info.phase]||info.phase)
+ put('hint',cloud?(remote.cli?(remote.session?'Pausar mantém a máquina reservada.':'Contexto de até 8.192 tokens. Autorize no terminal quando solicitado.'):'No Termux, use hierjepa4 colab para conectar.'):'Treino local da V3. Os dados ficam no celular.')
+ put('session',cloud?['COLAB',remote.profile,busy?remote.phase.replace('Executando ',''):null].filter(Boolean).join(' · '):'NESTE CELULAR')
+ put('phase',err?'Atenção':pausing?'Pausa solicitada':phase||'Pronto')
+ put('signal',busy?(num(age)?'Sinal há '+duration(age):'Aguardando sinal'):working?'Em andamento':'')
+ $('signal').classList.toggle('late',!!late)
+ const measured=num(step)&&goal>0&&run&&!(info.phase==='preparing'&&!cloud)
+ const bar=document.querySelector('progress');hide('steps',!measured);bar.hidden=!measured
+ if(measured){
+  bar.max=goal;bar.value=step
+  put('step','Passo '+fmt(step)+' de '+fmt(goal));put('pct',fmt(Math.floor(1000*step/goal)/10,1)+'%')
+ }
+ const details=[err,pausing&&cloud?'A pausa aguarda a conclusão do bloco atual.':null,late?'Sem sinal recente. O treino pode continuar. Confira a sessão no Colab.':null,
+  cloud&&remote.session?'Máquina · '+remote.session:null,cloud&&remote.session&&remote.run?'Pasta em /content · '+remote.run:null,
+  run&&saved>0?'Último passo salvo · '+fmt(saved):null,cloud&&run&&!saved&&working?'Nenhum checkpoint confirmado ainda.':null]
+ put('detail',details.filter(Boolean).join('\n'))
+ hide('pause',!working||cloud&&!['resume','new'].includes(remote.operation)||pausing)
+ hide('resume',working||(cloud?(!remote.run||r.step>=remote.goal||(!remote.session&&!remote.drive)):info.phase!=='paused'))
+ hide('openColab',!cloud||!remote.session||!remote.cli)
+ hide('reconnect',!cloud||!remote.session||!remote.cli||working)
  hide('pull',!cloud||!remote.sha||!remote.session||working);for(const k of ['stop','forget'])hide(k,!cloud||!remote.session||working)
  hide('config',working||cloud&&remote.session)
+ const active=!!(run||working||events.length)
+ if(active&&$('train').lastElementChild!==$('config'))$('train').append($('config'))
+ if(!active&&$('config').nextElementSibling!==$('progress'))$('progress').before($('config'))
+ $('train').classList.toggle('active-run',active)
+ hide('monitor',!active);hide('progress',!active&&!err&&!(cloud&&remote.session))
+ put('logtitle',cloud?'Logs do Colab':'Registro local')
+ journal(events)
+ const metrics=!!(measured&&points.length)
+ hide('measures',!metrics);hide('plot',!metrics)
+ if(metrics){
+  const valStep=m.valStep??validation.step
+  put('checkpoint',num(saved)&&saved>0?'Salvo · '+fmt(saved):'')
+  const eta=working&&!pausing&&!late&&last.rate>0&&step<goal&&(!cloud||busy&&m.stage==='Treinando')?(goal-step)*(cloud?last.context*last.batch/last.rate:1/last.sps):null
+  $('stats').replaceChildren(...[['Erro de treino',fmt(last.ce,3)],['Validação'+(num(valStep)?' · '+fmt(valStep):''),fmt(m.val??validation.val,3)],['Tokens/s',fmt(last.rate,1)],['Treino restante',num(eta)?'≈ '+duration(eta):'—']].map(([k,v])=>{const cell=node('div','');cell.append(node('small',k),node('b',v));return cell}))
+  const rows=[['Dispositivo',cloud?m.device||r.device:'CPU'],['Parâmetros',m.params??r.params],['Contexto',last.context??(cloud?r.context:local.c?.T)],['Lote',last.batch??(cloud?undefined:local.c?.batch)],['Tokens processados',last.tokens??r.tokens],['Perda total',fmt(last.loss,4)],['JEPA',fmt(last.jepa,4)],['Gradiente',fmt(last.grad,4)],['Taxa de aprendizado',num(last.lr)?last.lr.toExponential(2):'—'],['Memória GPU',num(m.vram)?fmt(m.vram)+' / '+fmt(m.capacity)+' MiB':null],['RAM do processo',num(m.ram)?fmt(m.ram)+' MiB':!cloud&&num(local.sensors?.ram)?fmt(local.sensors.ram)+' MiB':null],['Destino',cloud?(remote.drive?'Google Drive':'Disco temporário'):'Celular'],['Execução',cloud?remote.run:info.name],['Arquivo na máquina',cloud&&remote.run?'/content/'+remote.run+'/atividade.log':null]]
+  $('extra').replaceChildren(...rows.filter(([,v])=>v!=null).flatMap(([k,v])=>[node('dt',k),node('dd',num(v)?fmt(v):v)]))
+  plot(points)
+ }
  if(remote.models&&JSON.stringify(remote.models)!==cache){
   cache=JSON.stringify(remote.models);const current=$('selected').value;$('selected').replaceChildren();$('list').replaceChildren()
   for(const key of remote.models){
@@ -41,7 +143,12 @@ function show(){
   if(remote.models.includes(current))$('selected').value=current
  }
 }
-async function refresh(){[local,remote]=await Promise.all([api('state'),api('cloud')]);show()}
+function refresh(){
+ if(pending)return pending
+ pending=Promise.all([api('state'),api('cloud')]).then(pair=>{[local,remote]=pair;hide('offline',true);show()})
+ .catch(e=>{hide('offline',false);throw e}).finally(()=>{pending=null})
+ return pending
+}
 click('start',async()=>{
  if(cloud){
   if(!remote.cli)throw Error('Abra hierjepa4 colab no Termux.')
@@ -49,13 +156,14 @@ click('start',async()=>{
   if(+$('goal').value>300&&!confirm('Treino longo. Pode exigir várias sessões e muitas horas. Continuar?'))return
   await api('cloud',{op:'new',steps:+$('goal').value,large:$('data').value==='large',profile:$('profile').value,drive:$('drive').checked})
  }else await api('new',{dataset:'chat',mode:'instruction',d:32,m:32,z:16,L:2,K:2,T:48,batch:2,seed:23,rolls:4,gr:1,ng:256,hop:4,span:16,vocab:512,steps:+$('goal').value,lr:.002})
- $('progress').scrollIntoView()
+ await refresh();$('progress').scrollIntoView({block:'start'})
 })
 for(const op of ['pause','resume','stop','pull','forget','link'])click(op,async()=>{
  if(cloud&&op==='stop'&&!confirm('Encerrar a máquina? Sem cópia no Drive, o progresso remoto será perdido.'))return
  if(cloud&&op==='resume'&&!confirm('Retomar o treino usando a GPU?'))return
  await api(cloud?'cloud':op,{op:op==='link'?'connect':op})
 })
+click('reconnect',()=>api('cloud',{op:'connect'}))
 function clearChat(){hist=[];$('messages').replaceChildren();put('used','')}
 $('selected').onchange=$('clear').onclick=clearChat
 click('ask',async()=>{
@@ -70,4 +178,5 @@ click('ask',async()=>{
 })
 $('upload').onchange=async()=>{try{if($('upload').files[0]){let r=await api('hj4',$('upload').files[0]);await refresh();$('selected').value=r.name;clearChat()}}catch(e){fail(e)}}
 tab('train');refresh().then(()=>mode(remote.cli||!!remote.session)).catch(fail)
-setInterval(()=>refresh().catch(fail),2500)
+setInterval(()=>{if(!document.hidden)refresh().catch(()=>{})},1600)
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh().catch(fail)})

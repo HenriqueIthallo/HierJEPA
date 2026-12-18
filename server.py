@@ -347,6 +347,7 @@ class HTTP(BaseHTTPRequestHandler):
                     require(not busy(),'Pause o treino antes de importar.')
                     return self.reply(import_data(raw,q['name'][0],q['kind'][0]))
             a=json.loads(raw);require(type(a)==dict,'Pedido inválido')
+            if op=='cloud-url':return self.reply(bridge.session_url())
             if op=='cloud':return self.reply(bridge.action(a))
             if op=='v4chat':return self.reply(bridge.chat(a))
             if op=='generate':

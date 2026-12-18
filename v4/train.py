@@ -1,5 +1,6 @@
 from model import *
 from data import prepare
+from events import emit
 import argparse, numpy as np, shutil
 def sha(p):
     with p.open('rb') as f:return hashlib.file_digest(f,'sha256').hexdigest()
@@ -13,7 +14,12 @@ def restore(folder,device):
     if list(folder.glob('s*.ok')):raise ValueError('Nenhuma cópia válida. Preserve a pasta para recuperação.')
 def train(folder,cache,profile='teste',goal=3,large=False,seconds=0,ctx=8192,seed=23,aux=.08,chunk=0):
     folder=Path(folder);folder.mkdir(parents=True,exist_ok=True)
+    d=WIDTH[profile];gpu=torch.cuda.is_available()
+    name=torch.cuda.get_device_name(0) if gpu else 'CPU'
+    emit('motor',f'{name} • {profile} • {count(d):,} parâmetros'.replace(',','.'),device=name,params=count(d),chunk=chunk,
+         capacity=round(torch.cuda.get_device_properties(0).total_memory/2**20) if gpu else None)
     cache=Path(cache);meta=prepare(cache,large)
+    emit('dados',f"Conferindo dados • {meta['train']:,} tokens de treino e {meta['dev']:,} de validação".replace(',','.'))
     if bool(meta['extra'])!=bool(large):raise ValueError('Use um cache distinto para cada conjunto.')
     if meta['bpe']!=sha(BASE/'bpe.json') or any(sha(cache/(k+'.bin'))!=meta[k+'_sha'] for k in ('train','dev')):raise ValueError('Cache incompatível ou incompleto')
     d=WIDTH[profile];device='cuda' if torch.cuda.is_available() else 'cpu'
@@ -23,12 +29,14 @@ def train(folder,cache,profile='teste',goal=3,large=False,seconds=0,ctx=8192,see
     torch.manual_seed(seed)
     data={k:np.memmap(cache/(k+'.bin'),mode='r',dtype='<i2').reshape(-1,2) for k in ('train','dev')}
     config=[profile,large,seed,ctx,meta['train_sha'],meta['dev_sha'],meta['bpe'],aux]
+    emit('etapa','Verificando checkpoints e preparando o modelo')
     cp=restore(folder,'cpu')
     if cp and cp['config']!=config:raise ValueError('Configuração alterada. Escolha outra sessão.')
     m=Model(d).to(device);opt=torch.optim.AdamW(m.parameters(),lr=.001,weight_decay=.01,foreach=False)
     step=tokens=last=0
     if cp:
         step,tokens,last=cp['step'],cp['tokens'],cp['chunk']
+        emit('etapa',f'Retomando do passo {step}')
         m.load_state_dict(cp['weights']);opt.load_state_dict(cp['opt']);del cp
     if (chunk and last>=chunk) or step>=goal:
         if not (folder/'status.json').exists() or json.loads((folder/'status.json').read_text())['step']!=step:
@@ -58,6 +66,8 @@ def train(folder,cache,profile='teste',goal=3,large=False,seconds=0,ctx=8192,see
             old.unlink();old.with_suffix('.pt').unlink(missing_ok=True)
     start=time.monotonic();initial=tokens;lastsave=start
     if step>=goal:return json.loads((folder/'status.json').read_text())
+    first=step;tick=start;prev=tokens
+    emit('etapa',f'Iniciando bloco {chunk} no passo {step} de {goal}')
     while step<goal:
         # The last part always uses individual sequences of the requested length.
         t=ctx if step>=int(goal*.65) or goal<=4 else min(ctx,512 if step<goal*.3 else 2048)
@@ -69,20 +79,36 @@ def train(folder,cache,profile='teste',goal=3,large=False,seconds=0,ctx=8192,see
         with torch.autocast('cuda',dtype=torch.bfloat16,enabled=bf):
             loss,ce,pred=m(x,y,aux)
         loss.backward()
-        torch.nn.utils.clip_grad_norm_(m.parameters(),1.,error_if_nonfinite=True);opt.step()
+        grad=torch.nn.utils.clip_grad_norm_(m.parameters(),1.,error_if_nonfinite=True);opt.step()
         step+=1;tokens+=t*b
         now=time.monotonic();end=step==goal or seconds and now-start>=seconds or (folder/'pause').exists()
+        if step==first+1 or step<=3 or now-tick>=3 or end:
+            if device=='cuda':torch.cuda.synchronize()
+            stamp=time.monotonic()
+            speed=round((tokens-prev)/max(.001,stamp-tick),1)
+            vram=round(torch.cuda.memory_allocated()/2**20,1) if gpu else None
+            try:ram=round(int(Path('/proc/self/statm').read_text().split()[1])*os.sysconf('SC_PAGE_SIZE')/2**20)
+            except Exception:ram=None
+            emit('treino',f'Passo {step}/{goal} • CE {ce.item():.4f} • {speed:.0f} tokens/s',
+                 step=step,goal=goal,tokens=tokens,rate=speed,ce=ce.item(),loss=loss.item(),jepa=pred.item(),
+                 grad=grad.item(),lr=lr,context=t,batch=b,elapsed=round(stamp-start,2),vram=vram,ram=ram,chunk=chunk)
+            tick=stamp;prev=tokens
         if end or (not seconds and (step%100==0 or now-lastsave>=300)):
+            emit('etapa',f'Validando o passo {step}')
             with torch.no_grad():
                 vx,vy=batch('dev',1,ctx,random.Random(419))
                 val=m(vx,vy,0)[1].item()
             result=dict(step=step,goal=goal,profile=profile,params=count(d),tokens=tokens,context=t,ce=ce.item(),jepa=pred.item(),val=val,device=device,rate=round((tokens-initial)/max(.001,time.monotonic()-start),1),chunk=chunk,counts=meta)
             if not math.isfinite(val):raise ValueError('Validação inválida')
+            emit('validacao',f'Validação • passo {step} • CE {val:.4f}',step=step,val=val,ce=ce.item(),tokens=tokens)
+            emit('etapa','Gravando e verificando o checkpoint')
             save();write(folder/'status.json',result)
+            emit('salvo',f'Checkpoint conferido no passo {step}',step=step)
             with (folder/'metrics.jsonl').open('a') as f:f.write(json.dumps(result)+'\n')
             print('HIER_RESULT '+json.dumps(result),flush=True)
             lastsave=time.monotonic()
             if end:break
+    emit('etapa','Exportando os pesos para o celular')
     m.export(folder/'mobile.hj4')
     return result
 if __name__=='__main__':

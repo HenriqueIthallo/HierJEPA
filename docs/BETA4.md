@@ -37,3 +37,16 @@ python v4/train.py runs/grande --cache runs/dados --profile 50M --steps 1
 ```
 
 O teste de 50M exige bastante memória. Nunca carregue checkpoints de treino desconhecidos no Drive. Não use arquivos .hj4 como arquivos de retomada. Logs brutos em docs/v4-*. O treino completo de 1B e a comparação com Transformers ainda não foram feitos.
+
+## Monitor da beta 3
+
+Em Linux, o teste de integração executou o código de um bloco em CPU com o cache pequeno, desativando somente a exigência de GPU do script remoto. Em Chromium a 360 px, houve leitura de progresso no passo 3 de 150 antes de o processo terminar. No final, a interface confirmou o passo 150, CE de treino 5,063 e CE de validação 5,093. O teste também conferiu a exportação SHA-256, o registro temporário, a recarga de página, a troca de gráfico, os filtros e o TXT, com inspeção de largura a 320 px. Trata-se de uma verificação do monitor. Não foi medido desempenho em Colab.
+
+Para repetir os testes, use Python 3.12, PyTorch e NumPy com o motor local compilado. Execute a partir da raiz.
+
+```bash
+python tests/test_monitor.py
+python v4/data.py local/cache-pequeno
+python tests/test_monitor.py local/cache-pequeno
+python tests/check4.py local/cache-pequeno
+```

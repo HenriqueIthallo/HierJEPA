@@ -2,11 +2,11 @@
 <html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#0c1319"><meta name="auth" content="__AUTH__"><title>HierJEPA · Laboratório</title>
 <link rel="stylesheet" href="/simple.css"><script defer src="/simple.js"></script></head>
-<body><header><img src="/mark.svg" width="34" height="34" alt=""><strong>HierJEPA</strong><small>4.0 beta</small><a href="/avancado">Avançado</a></header>
+<body><header><img src="/mark.svg" width="34" height="34" alt=""><strong>HierJEPA</strong><small>4.0 β3</small><a href="/avancado">Avançado</a></header>
 <main>
-<section id="train"><div class="eyebrow">AMBIENTE DE TREINO</div><h1>Treinar um modelo</h1>
+<section id="train"><h1>Treinamento</h1>
 <div class="switch"><button id="here">Neste celular</button><button id="there">Google Colab</button></div>
-<p id="hint"></p>
+<p id="hint"></p><p id="offline" role="alert" hidden>Sem contato com o servidor local. Os números abaixo são da última leitura.</p>
 <article id="config">
 <label>Conteúdo<select id="data"><option value="small">Português · 12 mil conversas</option><option value="large">Expandido · textos, código e matemática</option></select></label>
 <label id="sizing">Modelo<select id="profile"><option value="teste">Teste leve · 124 mil</option><option value="piloto">Piloto · 935 mil</option><option>10M</option><option>30M</option><option>50M</option></select></label>
@@ -15,8 +15,29 @@
 <p id="explain"></p>
 <button class="primary" id="start">Começar treino</button>
 <button id="link">Conectar ao Google</button></article>
-<article id="progress" aria-live="polite"><div class="eyebrow">SESSÃO</div><h2 id="phase"></h2><progress value="0" max="1"></progress><p id="detail"></p>
-<div class="row"><button id="pause">Pausar</button><button id="resume">Continuar</button><button id="pull">Baixar pesos</button><button id="stop">Encerrar GPU</button><button id="forget">Verificar sessão perdida</button></div></article>
+<article id="progress">
+<div class="spread"><span class="eyebrow" id="session">SESSÃO</span><span id="signal"></span></div>
+<h2 id="phase" role="status"></h2>
+<div class="spread" id="steps"><span id="step"></span><b id="pct"></b></div>
+<progress value="0" max="1" aria-label="Progresso de treino"></progress>
+<p id="detail"></p>
+<div class="row"><button id="pause">Pausar</button><button id="resume">Continuar</button><button id="openColab">Abrir no Colab</button></div>
+<div class="row"><button id="pull">Baixar pesos</button><button id="stop">Encerrar GPU</button></div>
+<button id="reconnect">Reconectar ao Google</button><button id="forget">Verificar sessão perdida</button>
+</article>
+<div id="monitor">
+<article id="journal"><div class="spread"><h2 id="logtitle">Registro</h2><button class="mini" id="copy">Copiar</button></div>
+<div class="spread"><select id="filter" aria-label="Filtrar eventos"><option value="">Tudo</option><option value="train">Treino</option><option value="erro">Erros</option></select><label><input id="follow" type="checkbox" checked>Seguir</label></div>
+<div id="logs" tabindex="0" aria-label="Atividade da sessão"></div>
+<button id="exportlog" class="flat">Salvar registros visíveis em TXT</button></article>
+<article id="measures"><div class="spread"><h2>Desempenho</h2><small id="checkpoint"></small></div>
+<div id="stats"></div>
+<details><summary>Mais métricas</summary><dl id="extra"></dl><p>Tempo estimado pelo ritmo recente, sem contar validação, cópias e transferências.</p></details>
+</article>
+<article id="plot"><h2>Histórico por passo</h2>
+<select id="metric" aria-label="Métrica do gráfico"><option value="ce">Erro de texto (CE)</option><option value="jepa">Previsão JEPA</option><option value="loss">Perda total</option><option value="grad">Gradiente</option><option value="lr">Taxa de aprendizado</option><option value="rate">Tokens por segundo</option></select>
+<div id="chart"></div><small id="legend"></small></article>
+</div>
 </section>
 <section id="chat" hidden><div class="eyebrow">INFERÊNCIA LOCAL · 8K</div><h1>Conversar</h1>
 <label>Modelo<select id="selected"></select></label><p>Janela de 8K experimental. O teste de memória do Ensaio-300 acertou 1 de 10. As respostas podem sair sem sentido. As mensagens ficam nesta aba.</p>
