@@ -125,12 +125,12 @@ function show(){
  const anchor=resumeOnly?$('detail'):$('driveLine')
  if(anchor.nextElementSibling!==$('hardware'))anchor.after($('hardware'),$('tuning'))
  const ready=!!remote.portable&&remote.portable===r.step
- const locked=!!resumeOnly&&!ready
+ const locked=!!resumeOnly&&(!ready||remote.linked)
  hide('hardware',!cloud||working||remote.pending||resumeOnly&&$('resume').hidden)
- hide('stage',!locked||!remote.drive||!r.step)
+ hide('stage',remote.linked||!locked||!remote.drive||!r.step)
  $('gpu').disabled=locked
  if(locked)$('gpu').value=remote.gpu||'T4'
- put('gpuHint',locked?(remote.drive?'Prepare uma cópia no Drive para trocar de GPU.':'Troca indisponível sem checkpoint no Drive.'):resumeOnly?'Cópia verificada. Escolha a GPU e toque em Continuar.':'Disponibilidade e tarifa variam por GPU.')
+ put('gpuHint',remote.linked?'Notebook vinculado à CLI. Não execute células durante o treino. Encerre a GPU pelo Colab ao terminar.':locked?(remote.drive?'Prepare uma cópia no Drive para trocar de GPU.':'Troca indisponível sem checkpoint no Drive.'):resumeOnly?'Cópia verificada. Escolha a GPU e toque em Continuar.':'Disponibilidade e tarifa variam por GPU.')
  hide('cost',!cloud)
  if(cloud&&$('tariff').dataset.device!==(remote.gpu||'T4')){
   $('tariff').dataset.device=remote.gpu||'T4'
@@ -140,6 +140,10 @@ function show(){
  hide('openColab',!cloud||!remote.session||!remote.cli)
  hide('reconnect',!cloud||!remote.session||!remote.cli||working)
  hide('pull',!cloud||remote.pending||!remote.sha||!remote.session||working);for(const k of ['stop','forget'])hide(k,!cloud||!remote.session||working)
+ hide('bind',!cloud||working||remote.session||remote.pending||!remote.cli||!remote.drive||!remote.portable||$('resume').hidden)
+ put('bind','Vincular '+$('gpu').value+' aberta à CLI')
+ hide('detach',!cloud||working||remote.pending||!remote.linked||!remote.session)
+ if(cloud&&remote.linked)hide('stop',true)
  hide('config',working||cloud&&remote.session)
  const active=!!(run||working||events.length)
  if(active&&$('train').lastElementChild!==$('config'))$('train').append($('config'))
@@ -187,6 +191,14 @@ click('start',async()=>{
  await refresh();$('progress').scrollIntoView({block:'start'})
 })
 $('tariff').oninput=show
+$('gpu').onchange=show
+click('bind',async()=>{
+ const gpu=$('gpu').value
+ if(confirm('Vincular a única '+gpu+' da sua conta sem nome na CLI? Use apenas um notebook seu, vazio e ocioso. Ao continuar, a CLI executará o treino nessa máquina. Encerre a GPU manualmente no Colab ao terminar.'))await api('cloud',{op:'bind',gpu,confirm:true})
+})
+click('detach',async()=>{
+ if(confirm('Remover apenas o vínculo local? A GPU pode continuar consumindo unidades.'))await api('cloud',{op:'detach'})
+})
 click('stage',async()=>{
  if(confirm('Copiar os dados tokenizados deste treino para o Drive? Reserve espaço adicional. A máquina continua ativa durante a cópia.'))await api('cloud',{op:'stage'})
 })

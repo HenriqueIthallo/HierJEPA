@@ -1,4 +1,4 @@
-# HierJEPA 4 • beta 5
+# HierJEPA 4 • beta 6
 
 Aplicação local com três abas, opção de executar treinos no Google Colab por meio da CLI oficial, notebook alternativo e leitor C++ para os pesos V4. A linha estável permanece em main. As instalações, portas e os dados das duas versões ficam separados.
 
@@ -25,6 +25,14 @@ A primeira abertura prepara um Ubuntu 24.04 isolado chamado hier-colab pelo proo
 3. O painel envia código, corpus público, opções do treino e sinais de controle. Se usar o Drive, autorize no terminal. Os arquivos ficam em MyDrive/HierJEPA/ID. A montagem dá ao código da sessão acesso ao Drive. Confira o código antes de aceitar. Sem Drive, a cópia de treino fica em disco temporário. Não monte seu Drive em ambientes não confiáveis.
 4. Depois da preparação, a máquina treina até a meta ou até receber a pausa. A conexão do telefone é necessária para enviar a pausa, acompanhar, obter a exportação e encerrar a máquina. Confira a confirmação da pausa e o último passo salvo. Uma máquina reservada pode continuar consumindo recursos.
 5. Para retomar a execução mais recente, use Continuar. Em caso de VM perdida, use Verificar sessão perdida, depois Continuar com o Drive. Iniciar outro treino substitui o ponteiro do painel para a sessão anterior. Guarde o ID. Ao mudar de sessão, preserve os dados e versões. Arquivos grandes podem exceder limites de transferência da CLI.
+
+## Usar uma máquina aberta com a CLI • experimental
+
+Se a reserva pela CLI falhar após preparar a troca, deixe apenas um notebook vazio e ocioso conectado à GPU desejada na mesma conta. Não rode células de treino. No Termux, com o servidor local parado, execute `hierjepa4 update && hierjepa4 colab`. Recarregue a página. Se houver uma sessão antiga no painel, confirme primeiro se ela terminou pelo Colab e use **Verificar sessão perdida** apenas se realmente acabou.
+
+Com a cópia já verificada, nenhuma sessão local ativa e o treino incompleto, escolha a GPU no formulário e toque em **Vincular A100 aberta à CLI** (ou a GPU correspondente). Confira o terminal. Após a confirmação do vínculo, pressione **Continuar** e autorize a montagem do Drive se solicitada. Acompanhe o passo nos logs do HierJEPA. Não use outro treino na mesma pasta.
+
+A integração usa funções internas de google-colab-cli 0.8.1. Só registra no armazenamento local da CLI uma máquina da conta autenticada, sem alias local e com correspondência única de GPU. Não importa código do notebook. O treinamento usa os comandos normais de montagem, envio, execução e download. A disponibilidade dos comandos depende do runtime e da versão. O vínculo não garante que o Colab aceite a execução. O modo vinculado não encerra a máquina automaticamente. Ao terminar, confira o download, desvincule e encerre a sessão pelo Colab para evitar consumo adicional. Testes offline com sessões de teste em `python tests/test_link_cli.py`.
 
 ## Trocar de GPU no Colab pela beta 5
 

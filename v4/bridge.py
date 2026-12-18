@@ -66,7 +66,16 @@ def download(name):
     run('download','-s',name,remote,str(tmp))
     if hashlib.sha256(tmp.read_bytes()).hexdigest()!=job['sha']:raise ValueError('Arquivo incompleto.')
     Reader(tmp).close();os.replace(tmp,dest)
+def link_cli(op,name,gpu):
+    # Proxy credentials stay inside the CLI subprocess and its private store.
+    if not re.fullmatch(r'hj[a-f0-9]{10}',name):raise ValueError('Nome inválido.')
+    proc=subprocess.run([sys.executable,str(ROOT/'v4/link_cli.py'),op,name,gpu],
+        stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=90)
+    if proc.returncode==2:raise ValueError('Nenhuma '+gpu+' livre para vincular. Confira a GPU real, a conta e se o notebook está conectado.')
+    if proc.returncode==3:raise ValueError('Há várias máquinas deste tipo. Nenhuma foi vinculada.')
+    if proc.returncode:raise ValueError('Falha no vínculo experimental. Conecte a mesma conta e confira a versão da CLI.')
 def stop(name):
+    if job.get('linked'):raise ValueError('Desvincule o notebook antes de trocar de máquina.')
     run('stop','-s',name);update(session='',pending='',phase='Sessão encerrada')
 def block_script(dest,rid,job,chunk):
     options=dict(profile=job['profile'],goal=job['goal'],large=job['large'],chunk=chunk,
@@ -169,7 +178,8 @@ def finish(name,dest,sha,result):
            phase='Baixando pesos para o celular')
     download(name)
     if result['step']>=job['goal']:
-        stop(name);update(phase='Concluído • modelo no celular')
+        if job.get('linked'):update(phase='Concluído • encerre a GPU pelo Colab')
+        else:stop(name);update(phase='Concluído • modelo no celular')
     else:update(phase='Pausado • máquina ainda ativa')
 
 def task(op,args):
@@ -193,6 +203,21 @@ def task(op,args):
             dest='/content/'+job['run']
             return finish(name,dest,*recover(name,dest,job['pending']))
         if job.get('pending'):raise ValueError('Use Acompanhar sessão antes de iniciar outra execução.')
+        if op=='detach':
+            if not name or not job.get('linked'):raise ValueError('Nenhum vínculo ativo.')
+            link_cli('detach',name,job['gpu'])
+            update(session='',linked=False,phase='Desvinculado • confira e encerre a GPU pelo Colab')
+            return
+        if op=='bind':
+            gpu=selected_gpu(args)
+            if name or not job.get('drive') or not job.get('portable') or not job.get('run') or args.get('confirm') is not True:
+                raise ValueError('Vínculo exige confirmação, cache verificado no Drive e nenhuma sessão local ativa.')
+            update(phase='Procurando '+gpu+' existente na conta da CLI')
+            run('sessions',interactive=True,timeout=300)
+            alias='hj'+secrets.token_hex(5)
+            link_cli('bind',alias,gpu)
+            update(session=alias,linked=True,gpu=gpu,sha='',remote='',phase='GPU vinculada à CLI • toque em Continuar')
+            return
         if op=='stage':return prepare_switch(name)
         if op not in ('new','resume'):raise ValueError('Nenhuma sessão ativa.')
         options=tuning(args)
@@ -214,7 +239,7 @@ def task(op,args):
             if op=='resume' and not job['drive']:raise ValueError('Sem cópia no Drive. Inicie um novo teste.')
             name='hj'+secrets.token_hex(5)
             update(phase='Solicitando '+gpu,gpu=gpu,sha='',remote='')
-            update(session=name)
+            update(session=name,linked=False)
             try:run('new','-s',name,'--gpu',gpu)
             except Exception:
                 try:listing=run('sessions',timeout=45)
@@ -275,8 +300,8 @@ def action(a):
         if running:raise ValueError('Aguarde a operação em curso.')
         if op=='forget':
             if job.get('session') and job['session'] in run('sessions'):raise ValueError('A sessão continua ativa. Encerre primeiro.')
-            update(session='',pending='',phase='Sessão desvinculada',error='');return {}
-        if op not in ('connect','stop','pull','new','resume','watch','stage'):raise ValueError('Operação inválida.')
+            update(session='',pending='',linked=False,phase='Sessão desvinculada',error='');return {}
+        if op not in ('connect','stop','pull','new','resume','watch','stage','bind','detach'):raise ValueError('Operação inválida.')
         running=True;pause.clear();update(error='')
         threading.Thread(target=task,args=(op,a),daemon=True).start();return {}
 def chat(a):
