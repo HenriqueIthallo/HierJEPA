@@ -27,6 +27,8 @@ class Monitor:
         with self.lock:
             self.events.clear();self.points.clear();self.meta.clear()
             self.last=0
+    def remote_signal(self,stamp):
+        with self.lock:self.meta['signal']=min(stamp,time.time())
     def begin_block(self):
         with self.lock:
             self.meta.pop('stage',None)
@@ -44,11 +46,11 @@ class Monitor:
                 tmp.replace(self.path)
                 self.last=time.monotonic()
             except OSError:pass
-    def log(self,kind,text):
+    def log(self,kind,text,at=None):
         with self.lock:
             msg=clean(text)
             if not msg:return
-            self.events.append(dict(at=time.time(),kind=kind,text=msg))
+            self.events.append(dict(at=at or time.time(),kind=kind,text=msg))
             self.persist()
     def receive(self,line):
         line=line.strip()
@@ -61,14 +63,24 @@ class Monitor:
             if not isinstance(row,dict):raise ValueError()
             kind=row.get('kind')
             if kind not in ('dados','treino','validacao','salvo','motor','etapa','erro','sinal'):raise ValueError()
-            numbers={k:v for k,v in row.items() if k in ('step','goal','tokens','ce','val','rate','jepa','lr','grad','loss','context','params','vram','capacity','batch','chunk','elapsed','ram','done','total') and type(v) in (float,int) and math.isfinite(v)}
+            numbers={k:v for k,v in row.items() if k in ('step','goal','tokens','ce','val','rate','overall','jepa','lr','grad','loss','context','params','vram','capacity','batch','chunk','elapsed','ram','done','total','micro','peak','util','compiled') and type(v) in (float,int) and math.isfinite(v)}
         except (ValueError,TypeError,OverflowError):
             self.log('erro','Evento incompleto. Aguardando o próximo.');return
         with self.lock:
-            now=time.time();self.meta['signal']=now
+            tag=row.get('attempt')
+            seq=row.get('seq')
+            now=time.time()
+            if isinstance(tag,str) and type(seq) is int:
+                if tag==self.meta.get('attempt') and seq<=self.meta.get('seq',0):return
+                if tag!=self.meta.get('attempt'):
+                    for key in ('util','peak','vram','precision','compiled','micro'):self.meta.pop(key,None)
+                self.meta.update(attempt=tag,seq=seq)
+                if type(row.get('at')) in (float,int) and 0<row['at']<now:now=row['at']
+            self.meta['signal']=now
+            if row.get('precision') in ('FP32','FP16','BF16'):self.meta['precision']=row['precision']
             if kind=='sinal':return
             if kind=='motor':self.meta['device']=clean(row.get('device',''))
-            for k in ('params','capacity','chunk','vram','ram'):
+            for k in ('params','capacity','chunk','vram','ram','micro','peak','compiled','util'):
                 if k in numbers:self.meta[k]=numbers[k]
             if kind in ('etapa','dados','treino','validacao','salvo','motor'):
                 self.meta['stage']='Treinando' if kind=='treino' else clean(row.get('msg',''))
@@ -79,7 +91,7 @@ class Monitor:
                 self.points.append(dict(numbers,at=now))
                 if kind=='salvo':self.meta['saved']=step
                 if 'val' in numbers:self.meta.update(val=numbers['val'],valStep=step)
-            self.log(kind,row.get('msg',''))
+            self.log(kind,row.get('msg',''),now)
             if kind=='salvo':self.persist(True)
 
 def stream(cmd,on_line,timeout):

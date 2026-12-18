@@ -50,11 +50,13 @@ def run(*args,interactive=False,timeout=900):
     else:
         code,tail=stream(cmd,monitor.receive if args[0]!='sessions' else lambda _:None,timeout)
     if code:
+        if args[0]=='sessions':
+            raise RuntimeError('Confira o terminal e use Reconectar ao Google com um código novo da mesma conta.')
         raise RuntimeError('Falha em colab '+args[0]+' (saída '+str(code)+'). Confira o registro de atividade ou o terminal.')
     return tail
 def pack(path):
     with zipfile.ZipFile(path,'w',zipfile.ZIP_DEFLATED) as z:
-        for f in ['tokens.py','bpe.json','model.py','data.py','train.py','events.py']:
+        for f in ['tokens.py','bpe.json','model.py','data.py','train.py','events.py','performance.py']:
             z.write(ROOT/'v4'/f,'v4/'+f)
         z.write(ROOT/'corpus'/'Conversas-PTBR-12k.jsonl.gz','corpus/Conversas-PTBR-12k.jsonl.gz')
 def download(name):
@@ -65,60 +67,91 @@ def download(name):
     if hashlib.sha256(tmp.read_bytes()).hexdigest()!=job['sha']:raise ValueError('Arquivo incompleto.')
     Reader(tmp).close();os.replace(tmp,dest)
 def stop(name):
-    run('stop','-s',name);update(session='',phase='Sessão encerrada')
+    run('stop','-s',name);update(session='',pending='',phase='Sessão encerrada')
 def block_script(dest,rid,job,chunk):
-    return f"""import sys,zipfile,hashlib,os,subprocess,json
-from pathlib import Path
-root=Path('{dest}')
-with zipfile.ZipFile(str(root)+'.zip') as z:z.extractall(root)
-target=Path('/content/drive/MyDrive/HierJEPA/{rid}') if {job['drive']} else root/'job'
-if {job['drive']} and not Path('/content/drive/MyDrive').is_dir():raise RuntimeError('Drive ausente')
-if {chunk}>1 and not list(target.glob('s*.ok')):raise RuntimeError('Checkpoint ausente')
-params=[str(target),str(root/'dataset'),'{job['profile']}',{job['goal']},{job['large']},120,8192,23,0.08,{chunk}]
-import queue,threading,time
-def record(line):
-    if not line.startswith('HJ4 '):return
-    try:
-        event=json.loads(line[4:])
-        if event.get('kind') not in ('treino','motor','dados','salvo','validacao','etapa'):return
-        path=root/'atividade.log'
-        if path.exists() and path.stat().st_size>1024*1024:path.replace(root/'atividade.prev.log')
-        with path.open('a',encoding='utf8') as f:
-            print(time.strftime('%H:%M:%S UTC',time.gmtime()),event['msg'],file=f)
-    except (ValueError,OSError,KeyError) as e:
-        print('Aviso ao registrar atividade:',type(e).__name__,flush=True)
+    options=dict(profile=job['profile'],goal=job['goal'],large=job['large'],chunk=chunk,
+                 min_step=max(job.get('confirmed',0),(job.get('result') or {}).get('step',0)),**job.get('tuning',{}))
+    params=dict(attempt=job.get('pending') or secrets.token_hex(8),drive=job['drive'],options=options)
+    return (ROOT/'v4'/'runner.py').read_text()+f"\nexecute({dest!r},{params!r})\n"
 
-def run_training():
-    # A Jupyter kernel can redirect sys.stdout without redirecting fd 1.
-    # Always forward child lines to the notebook's actual output stream.
-    code='import sys,json,torch; assert torch.cuda.is_available(), "GPU indisponível"; from train import train; train(*json.loads(sys.argv[1]))'
-    messages=queue.Queue()
-    with subprocess.Popen([sys.executable,'-u','-c',code,json.dumps(params)],cwd=root/'v4',
-            stdout=subprocess.PIPE,stderr=subprocess.STDOUT,encoding='utf8',errors='replace') as child:
-        def collect():
+def tuning(args):
+    seconds=args.get('interval',300)
+    precision=args.get('precision','auto')
+    if seconds not in (120,300,600,900) or precision not in ('auto','fp32','fp16'):
+        raise ValueError('Ajustes de desempenho inválidos.')
+    return dict(interval=seconds,precision=precision,compare=args.get('compare') is True)
+
+def pause_remote(name,rid,tag):
+    with tempfile.TemporaryDirectory() as tmp:
+        src=Path(tmp)/'pause'
+        src.write_text(tag)
+        for delay in (0,3,8):
+            time.sleep(delay)
+            if job.get('pending')!=tag or not running:return
             try:
-                for line in child.stdout:messages.put(line)
-            finally:messages.put(None)
-        threading.Thread(target=collect,daemon=True).start()
-        try:
-            while True:
-                try:line=messages.get(timeout=15)
-                except queue.Empty:
-                    if child.poll() is None:print('HJ4 '+json.dumps(dict(kind='sinal')),flush=True)
-                    continue
-                if line is None:break
-                print(line,end='',flush=True)
-                record(line)
-            if child.wait():raise RuntimeError('O treinador foi interrompido. Verifique as linhas anteriores.')
-        finally:
-            if child.poll() is None:child.terminate()
-run_training()
-file=target/'mobile.hj4'
-import shutil
-if file.parent!=root:shutil.copyfile(file,root/'mobile.hj4')
-print('EXPORT4 '+hashlib.sha256((root/'mobile.hj4').read_bytes()).hexdigest())
-print('STATUS4 '+(target/'status.json').read_text())
-"""
+                run('upload','-s',name,str(src),f'/content/{rid}/pause-{tag}',timeout=45)
+                monitor.log('painel','Pedido entregue. Aguarde o checkpoint e a confirmação.')
+                return
+            except Exception:pass
+        if job.get('pending')==tag:
+            pause.clear()
+            monitor.log('erro','Pausa sem confirmação. Confira a rede e tente novamente.')
+
+def remember(row):
+    if row.get('kind')=='salvo' and type(row.get('step')) is int:
+        update(confirmed=row['step'])
+
+def receive(line):
+    monitor.receive(line)
+    if line.startswith('HJ4 '):
+        try:row=json.loads(line[4:])
+        except ValueError:return
+        if isinstance(row,dict):remember(row)
+
+def snapshot_remote(name,root,tag):
+    with tempfile.TemporaryDirectory() as td:
+        f=Path(td)/'live.json'
+        code,_=stream(['colab','download','-s',name,root+'/live-'+tag+'.json',str(f)],lambda _:None,45)
+        if code or not f.is_file() or f.stat().st_size>2**20:raise IOError('Sem leitura da máquina.')
+        data=json.loads(f.read_bytes())
+        if data.get('attempt')!=tag:raise ValueError('Sessão diferente.')
+        return data
+
+def recover(name,root,tag):
+    update(phase='Executando • recuperando sinal')
+    failures=0
+    while True:
+        try:data=snapshot_remote(name,root,tag)
+        except (OSError,ValueError,subprocess.TimeoutExpired):
+            failures+=1
+            if failures>=6:
+                raise RuntimeError('Sem contato. Reconecte ao Google e use Acompanhar sessão. O treino pode estar ativo.')
+            if failures==1:monitor.log('painel','Tentando recuperar o registro remoto sem iniciar outro treino.')
+            time.sleep(min(30,3*2**failures))
+            continue
+        failures=0
+        for row in data['events']:
+            if row.get('attempt')==tag:monitor.receive('HJ4 '+json.dumps(row))
+        saved=monitor.snapshot()['meta'].get('saved',0)
+        if saved>job.get('confirmed',0):update(confirmed=saved)
+        if data['state']=='finished':return data['sha'],data['result']
+        if data['state']=='error':
+            update(pending='')
+            raise RuntimeError('O processo remoto terminou com erro. Confira o registro antes de continuar.')
+        if time.time()-data['at']>180:
+            raise RuntimeError('Sem atividade recente. Verifique a máquina e use Acompanhar sessão.')
+        monitor.remote_signal(data['at'])
+        time.sleep(8)
+
+def finish(name,dest,sha,result):
+    if not re.fullmatch('[a-f0-9]{64}',sha) or result.get('goal')!=job['goal'] or result.get('profile')!=job['profile']:
+        raise RuntimeError('Resposta da máquina incompatível. Confira a sessão.')
+    update(result=result,confirmed=result['step'],sha=sha,remote=dest+'/mobile.hj4',pending='',
+           phase='Baixando pesos para o celular')
+    download(name)
+    if result['step']>=job['goal']:
+        stop(name);update(phase='Concluído • modelo no celular')
+    else:update(phase='Pausado • máquina ainda ativa')
 
 def task(op,args):
     global running
@@ -129,16 +162,25 @@ def task(op,args):
             update(phase='Confira o login no terminal')
             run('sessions',interactive=True,timeout=300)
             update(phase='Login confirmado • verifique a sessão' if name else 'Colab conectado')
+            if name and job.get('pending'):
+                dest='/content/'+job['run']
+                update(operation='watch')
+                return finish(name,dest,*recover(name,dest,job['pending']))
             return
         if op=='stop' and name:return stop(name)
         if op=='pull' and name:
             download(name);update(phase='Modelo baixado');return
+        if op=='watch' and name and job.get('pending'):
+            dest='/content/'+job['run']
+            return finish(name,dest,*recover(name,dest,job['pending']))
+        if job.get('pending'):raise ValueError('Use Acompanhar sessão antes de iniciar outra execução.')
         if op not in ('new','resume'):raise ValueError('Nenhuma sessão ativa.')
+        options=tuning(args)
         if op=='new':
             if name:raise ValueError('Encerre a máquina anterior.')
             profile=args['profile'];goal=args['steps']
             if profile not in profiles or type(goal)!=int or not 1<=goal<=500000:raise ValueError('Perfil ou duração inválidos.')
-            update(run=time.strftime('hj%Y%m%d%H%M%S')+secrets.token_hex(2),result={},chunk=0,profile=profile,goal=goal,large=args.get('large') is True,drive=args.get('drive') is True,remote='',sha='')
+            update(run=time.strftime('hj%Y%m%d%H%M%S')+secrets.token_hex(2),result={},pending='',confirmed=0,chunk=0,profile=profile,goal=goal,large=args.get('large') is True,drive=args.get('drive') is True,remote='',sha='')
         if not job.get('run'):raise ValueError('Comece um treino primeiro.')
         if not name:
             if op=='resume' and not job['drive']:raise ValueError('Sem cópia no Drive. Inicie um novo teste.')
@@ -149,6 +191,7 @@ def task(op,args):
         else:
             sessions=run('sessions')
             if name not in sessions:raise ValueError('Sessão ausente. Verifique no Colab antes de desvincular.')
+        update(tuning=options)
         if job['drive']:
             update(phase='Autorize o Drive no terminal')
             run('drivemount','-s',name,interactive=True)
@@ -159,30 +202,27 @@ def task(op,args):
             bundle=Path(td)/'code.zip'
             update(phase='Enviando código e dados públicos');pack(bundle)
             run('upload','-s',name,str(bundle),dest+'.zip')
-            while not pause.is_set():
-                chunk=job['chunk']+1
-                update(phase=f'Executando bloco {chunk}')
-                script=Path(td)/'execute.py'
-                script.write_text(block_script(dest,rid,job,chunk))
-                out=run('exec','-s',name,'--timeout','7200','-f',str(script),timeout=7300)
-                marker=re.search(r'EXPORT4 ([a-f0-9]{64})',out)
-                report=re.search(r'STATUS4 (\{.*\})',out)
-                if not marker or not report:
-                    raise RuntimeError('Sem resultado confirmado. Consulte o registro da sessão.')
-                result=json.loads(report[1])
-                update(result=result,sha=marker[1],remote=dest+'/mobile.hj4',chunk=chunk)
-                if result['step']>=job['goal']:break
-        if job.get('sha'):
-            update(phase='Baixando pesos para o celular')
-            download(name)
-            if job['result']['step']>=job['goal']:
-                stop(name);update(phase='Concluído • modelo no celular')
-            else:update(phase='Pausado • máquina ainda ativa')
-        else:update(phase='Pausado antes do primeiro bloco')
+            chunk=job['chunk']+1
+            tag=secrets.token_hex(8)
+            with lock:
+                if pause.is_set():
+                    update(phase='Pausado antes da execução • máquina ainda ativa')
+                    return
+                update(phase=f'Executando bloco {chunk}',pending=tag,chunk=chunk)
+            script=Path(td)/'execute.py'
+            script.write_text(block_script(dest,rid,job,chunk))
+            monitor.log('cli','colab exec • treino contínuo')
+            try:
+                code,out=stream(['colab','exec','-s',name,'--timeout','120','-f',str(script)],receive,7*86400)
+            except (subprocess.TimeoutExpired,OSError):code,out=1,''
+            marker=re.search(r'EXPORT4 ([a-f0-9]{64})',out)
+            report=re.search(r'STATUS4 (\{.*\})',out)
+            if not code and marker and report:
+                finish(name,dest,marker[1],json.loads(report[1]))
+            else:
+                monitor.log('painel','Fluxo interrompido. Conferindo o estado remoto.')
+                finish(name,dest,*recover(name,dest,tag))
     except Exception as e:
-        if job.get('session') and op=='new' and not job.get('sha') and not monitor.snapshot()['meta'].get('saved') and not isinstance(e,subprocess.TimeoutExpired):
-            try:stop(job['session'])
-            except Exception:pass
         message='Tempo de espera excedido. Confira a máquina no Colab antes de tentar novamente.' if isinstance(e,subprocess.TimeoutExpired) else clean(e)[:240]
         update(phase='Falha na operação',error=message)
     finally:
@@ -193,13 +233,17 @@ def action(a):
     op=a['op']
     with lock:
         if op=='pause':
-            if running and not pause.is_set():monitor.log('painel','Pausa solicitada. Aguardando o fim do bloco em execução.')
-            pause.set();return {}
+            if not running or pause.is_set():return {}
+            pause.set()
+            monitor.log('painel','Pausa solicitada. Aguarde a confirmação.')
+            if job.get('pending'):
+                threading.Thread(target=pause_remote,args=(job['session'],job['run'],job['pending']),daemon=True).start()
+            return {}
         if running:raise ValueError('Aguarde a operação em curso.')
         if op=='forget':
             if job.get('session') and job['session'] in run('sessions'):raise ValueError('A sessão continua ativa. Encerre primeiro.')
-            update(session='',phase='Sessão desvinculada',error='');return {}
-        if op not in ('connect','stop','pull','new','resume'):raise ValueError('Operação inválida.')
+            update(session='',pending='',phase='Sessão desvinculada',error='');return {}
+        if op not in ('connect','stop','pull','new','resume','watch'):raise ValueError('Operação inválida.')
         running=True;pause.clear();update(error='')
         threading.Thread(target=task,args=(op,a),daemon=True).start();return {}
 def chat(a):

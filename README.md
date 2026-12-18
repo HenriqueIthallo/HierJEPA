@@ -1,4 +1,4 @@
-# HierJEPA 4 • beta de testes
+# HierJEPA 4 • beta 4
 
 Aplicação local com três abas, opção de executar treinos no Google Colab por meio da CLI oficial, notebook alternativo e leitor C++ para os pesos V4. A linha estável permanece em main. As instalações, portas e os dados das duas versões ficam separados.
 
@@ -22,17 +22,41 @@ A primeira abertura prepara um Ubuntu 24.04 isolado chamado hier-colab pelo proo
 
 1. Espere o endereço local aparecer. Abra a mesma porta 8774. Selecione Google Colab e Conectar ao Google. Confira no terminal o link oficial. Cole o código de autorização somente no prompt da CLI local. Não o envie ao chat. A chave do cofre temporário é descartada no encerramento, então pode ser necessário autenticar novamente.
 2. Escolha Teste leve, 3 passos e a base pequena. Confira as regras aplicáveis ao seu ambiente. Confirmar o início solicita uma T4, se disponível. A disponibilidade e a duração não são garantidas. Não existe cobrança ou compra implementada no aplicativo. O uso de recursos da conta é controlado pelo Google.
-3. O painel envia exclusivamente código e corpus públicos da distribuição. Se usar o Drive, autorize no terminal. Os arquivos ficam em MyDrive/HierJEPA/ID. A montagem dá ao código da sessão acesso ao Drive. Confira o código antes de aceitar. Sem Drive, a cópia de treino fica em disco temporário. Não monte seu Drive em ambientes não confiáveis.
-4. A preparação dos dados acontece antes dos blocos e pode demorar. A pausa aguarda o fim do bloco, planejado para cerca de 120 s mais preparação, validação e exportação. O último passo pode levar mais tempo. O aplicativo local precisa permanecer em execução para despachar o bloco seguinte. Pausar deixa a VM ativa. Ao concluir, o app tenta baixar o modelo e encerrar a máquina. Em qualquer falha, confira as sessões no Colab e encerre as máquinas ociosas.
+3. O painel envia código, corpus público, opções do treino e sinais de controle. Se usar o Drive, autorize no terminal. Os arquivos ficam em MyDrive/HierJEPA/ID. A montagem dá ao código da sessão acesso ao Drive. Confira o código antes de aceitar. Sem Drive, a cópia de treino fica em disco temporário. Não monte seu Drive em ambientes não confiáveis.
+4. Depois da preparação, a máquina treina até a meta ou até receber a pausa. A conexão do telefone é necessária para enviar a pausa, acompanhar, obter a exportação e encerrar a máquina. Confira a confirmação da pausa e o último passo salvo. Uma máquina reservada pode continuar consumindo recursos.
 5. Para retomar a execução mais recente, use Continuar. Em caso de VM perdida, use Verificar sessão perdida, depois Continuar com o Drive. Iniciar outro treino substitui o ponteiro do painel para a sessão anterior. Guarde o ID. Ao mudar de sessão, preserve os dados e versões. Arquivos grandes podem exceder limites de transferência da CLI.
 
-## Acompanhar o treino na beta 3
+## Atualizar da beta 3 sem começar de novo
 
-Em **Treinar → Google Colab**, veja a fase atual, o horário das mensagens, o passo observado e o último passo com checkpoint confirmado. A seção **Logs do Colab** mostra até 200 eventos recentes, com filtros, rolagem opcional, cópia e exportação do filtro atual. Login e autorizações ficam no terminal. Confira o TXT antes de compartilhá-lo. Em **Desempenho**, expanda **Mais métricas** para ver GPU, memória, lote, contexto e outras leituras disponíveis. A curva mostra até 240 amostras recentes. Validação aparece apenas quando medida. A estimativa usa o ritmo observado e não inclui preparação e cópias.
+1. Toque em **Pausar** e aguarde **Pausado • máquina ainda ativa**. Confira o passo salvo. Mantenha a máquina do Colab ativa.
+2. Pare somente o servidor local com Ctrl+C. No Termux normal, rode `hierjepa4 update && hierjepa4 colab`. Reabra http://127.0.0.1:8774 e confira **4.0 β4**.
+3. Toque em **Reconectar ao Google** e use o novo código apenas no terminal. Use a mesma conta e autorize a montagem do Drive se a execução original usava Drive.
+4. Toque em **Continuar**. Confira a mensagem **Retomando do passo**. O formato .hj4 serve para conversar. A retomada usa o arquivo .pt e o comprovante .ok da pasta de treino.
 
-O painel consulta o servidor local a cada 1,6 s enquanto a página está visível. O treinador emite os primeiros passos, amostras em intervalos de cerca de 3 s e o fim do bloco. Se ficar silencioso, o processo da máquina tenta emitir um sinal a cada 15 s. Um sinal confirma comunicação, sem garantir avanço. Após 40 s sem sinal, confira a sessão. A rede e a própria CLI podem atrasar a saída. O histórico recente fica em `cloud4/monitor.json` na pasta de dados local e recomeça ao iniciar outro treino.
+## Se a rede cair
 
-**Abrir no Colab** usa [colab url](https://github.com/googlecolab/google-colab-cli) para abrir uma página vazia conectada à mesma máquina. Use a mesma conta e mantenha o link privado. Não reinicie o ambiente nem execute outro treino. Em **Arquivos**, abra a pasta da execução em `/content`. O arquivo temporário `atividade.log` registra etapas e medições da beta 3 em UTC, com rotação em 1 MiB. Atualize ou reabra o arquivo para reler. Após o primeiro salvamento, `metrics.jsonl` e `status.json` ficam na subpasta `job` ou, se autorizado, em `/content/drive/MyDrive/HierJEPA/ID`. O histórico do terminal não aparece automaticamente no notebook.
+A beta 4 inicia um único treino no kernel do Colab. O modelo continua em memória durante as validações. O telefone pode se desconectar sem precisar disparar outro bloco a cada dois minutos. A execução só continua enquanto o Google mantiver o processo e a máquina ativos. Consulte os [limites do Colab](https://research.google.com/colaboratory/faq.html). Os limites podem interromper um treino longo. O painel não cria outra máquina automaticamente.
+
+Quando o fluxo de saída falha, o painel tenta buscar o estado da execução pela CLI. São até seis tentativas consecutivas. Ao recuperar a rede, reabra a página e, se necessário, use **Acompanhar sessão** ou **Reconectar ao Google**. O painel recupera até 200 eventos recentes e verifica o identificador da tentativa. Se a máquina realmente terminou, confira a cópia no Drive e use **Verificar sessão perdida** antes de **Continuar**. Sem Drive, perder a máquina perde os checkpoints remotos.
+
+**Pausar** envia uma solicitação à execução atual. Sem rede, não conte com a pausa até receber confirmação. O salvamento aguarda o passo em curso ou o término da preparação. A exportação para o celular ocorre ao pausar ou terminar. Ao atingir a meta, o painel tenta encerrar a máquina depois de baixar e verificar o modelo. Se o telefone estiver offline ou houver falha, verifique a máquina no Colab. Pausar mantém a reserva.
+
+## Desempenho e salvamento
+
+Em **Treinar → Google Colab**, as opções aparecem antes de começar ou continuar.
+
+- **Automática** seleciona FP16 com GradScaler na T4, BF16 em GPUs mais recentes compatíveis e FP32 na CPU. FP32 também pode ser escolhido para investigar instabilidade.
+- **Salvar progresso** oferece 2, 5, 10 ou 15 minutos entre salvamentos. O padrão é 5. Os dois checkpoints mais recentes são mantidos. O tempo inclui possíveis atrasos de validação, sincronização e gravação.
+- **Comparar torch.compile** é opcional. Consome tempo da máquina para comparar os mesmos dados com e sem compilação a cada mudança de contexto. Não altera os pesos durante a comparação.
+- O painel mostra a precisão, o microlote, a média da execução e o pico de memória alocada. A utilização vem de amostras do nvidia-smi quando disponível. A estimativa usa o ritmo desde o início do laço de treino, incluindo os salvamentos anteriores.
+
+## Acompanhar o treino
+
+Em **Treinar → Google Colab**, veja a fase atual, o horário das mensagens, o passo observado e o último passo com checkpoint confirmado. A seção **Logs do Colab** mostra até 200 eventos recentes, com filtros, rolagem opcional, cópia e exportação do filtro atual. Login e autorizações ficam no terminal. Confira o TXT antes de compartilhá-lo. Em **Desempenho**, expanda **Mais métricas** para ver GPU, memória, lote, contexto e outras leituras disponíveis. A curva mostra até 240 amostras recentes. Validação aparece apenas quando medida.
+
+O painel consulta o servidor local a cada 1,6 s enquanto a página está visível. O treinador emite os primeiros passos, amostras em intervalos de cerca de 3 s e os checkpoints. Se ficar silencioso, o processo da máquina tenta emitir um sinal a cada 15 s. Um sinal confirma comunicação, sem garantir avanço. Após 40 s sem sinal, confira a sessão. A rede e a própria CLI podem atrasar a saída. O histórico recente fica em `cloud4/monitor.json` na pasta de dados local e recomeça ao iniciar outro treino.
+
+**Abrir no Colab** usa [colab url](https://github.com/googlecolab/google-colab-cli) para abrir uma página vazia conectada à mesma máquina. Use a mesma conta e mantenha o link privado. Não reinicie o ambiente nem execute outro treino. Em **Arquivos**, abra a pasta da execução em `/content`. O arquivo temporário `atividade.log` registra etapas e medições em UTC, com rotação em 1 MiB. Atualize ou reabra o arquivo para reler. Após o primeiro salvamento, `metrics.jsonl` e `status.json` ficam na subpasta `job` ou, se autorizado, em `/content/drive/MyDrive/HierJEPA/ID`. O histórico do terminal não aparece automaticamente no notebook.
 
 Na beta 2, para obter o link enquanto a máquina está ativa, abra outra aba do Termux e execute o seguinte na instalação padrão.
 
@@ -40,8 +64,6 @@ Na beta 2, para obter o link enquanto a máquina está ativa, abra outra aba do 
 sessao=$(python -c 'import json,pathlib;print(json.loads((pathlib.Path.home()/".hierjepa4/data/cloud4/job.json").read_text())["session"])')
 [ -n "$sessao" ] && proot-distro login hier-colab -- /root/.hier-linux/env/bin/colab url -s "$sessao"
 ```
-
-Para atualizar, prefira aguardar a conclusão do treino e o download dos pesos. Se precisar pausar, aguarde a confirmação do checkpoint. Sem Drive, encerrar a máquina apaga o estado de treino. Pare o servidor com Ctrl+C e rode `hierjepa4 update && hierjepa4 colab` no Termux normal. Recarregue o painel. Se necessário, use **Reconectar ao Google** e depois **Continuar**. O monitor começa a receber eventos dos blocos executados pela nova versão. Dados ausentes dos blocos anteriores não são reconstruídos.
 
 ## Alternativa quando o proot ou o login falhar
 

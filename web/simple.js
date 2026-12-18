@@ -84,19 +84,21 @@ function plot(points){
  $('chart').innerHTML=svg+'</svg>'
  put('legend','Verde · treino'+(key==='ce'?'   /   Lilás · validação':'')+'   ·   '+new Set(xs).size+' passos registrados')
 }
+let initializedTuning=false
+function options(){return {interval:+$('interval').value,precision:$('precision').value,compare:$('compare').checked}}
 function show(){
  const info=local.info||{},r=cloud?remote.result||{}:local,working=cloud?remote.working:['preparing','training','pausing'].includes(info.phase)
  const mon=cloud?remote.monitor||{}:{},m=mon.meta||{}
  const events=cloud?mon.events||[]:(local.logs||[]).map(text=>({text,kind:/Falha/i.test(text)?'erro':/Passo|salvo/i.test(text)?'treino':'painel'}))
  const points=cloud?(mon.points?.length?mon.points:r.step?[r]:[]):(local.history||[]).map(p=>({...p,jepa:p.pred,grad:p.norm,rate:p.tps}))
  const last=points.at(-1)||{},step=cloud?last.step??r.step:r.step,goal=cloud?remote.goal:r.goal
- const saved=cloud?m.saved??r.step:info.saved,validation=points.findLast(p=>num(p.val))||{}
+ const saved=cloud?Math.max(m.saved||0,r.step||0,remote.confirmed||0):info.saved,validation=points.findLast(p=>num(p.val))||{}
  const run=cloud?remote.run:info.phase!=='idle',busy=cloud&&working&&/^Executando/.test(remote.phase)
  const pausing=cloud?remote.pausing:info.phase==='pausing',err=cloud?remote.error:info.msg
  const age=m.signal?Math.max(0,Math.floor(Date.now()/1000-m.signal)):null,late=busy&&(age>40||(!num(age)&&m.requested&&Date.now()/1000-m.requested>40))
  const phase=cloud?(busy&&m.stage?m.stage:remote.phase):({idle:'Pronto',finished:'Concluído',training:'Treinando',paused:'Pausado',preparing:'Preparando',pausing:'Salvando',error:'Falha'}[info.phase]||info.phase)
- put('hint',cloud?(remote.cli?(remote.session?'Pausar mantém a máquina reservada.':'Contexto de até 8.192 tokens. Autorize no terminal quando solicitado.'):'No Termux, use hierjepa4 colab para conectar.'):'Treino local da V3. Os dados ficam no celular.')
- put('session',cloud?['COLAB',remote.profile,busy?remote.phase.replace('Executando ',''):null].filter(Boolean).join(' · '):'NESTE CELULAR')
+ put('hint',cloud?(remote.cli?(remote.session?'Pausar mantém a máquina reservada. O treino pode continuar sem o celular enquanto a sessão durar.':'Contexto de até 8.192 tokens. Autorize no terminal quando solicitado.'):'No Termux, use hierjepa4 colab para conectar.'):'Treino local da V3. Os dados ficam no celular.')
+ put('session',cloud?['COLAB',remote.profile,busy?'contínuo':null].filter(Boolean).join(' · '):'NESTE CELULAR')
  put('phase',err?'Atenção':pausing?'Pausa solicitada':phase||'Pronto')
  put('signal',busy?(num(age)?'Sinal há '+duration(age):'Aguardando sinal'):working?'Em andamento':'')
  $('signal').classList.toggle('late',!!late)
@@ -106,15 +108,24 @@ function show(){
   bar.max=goal;bar.value=step
   put('step','Passo '+fmt(step)+' de '+fmt(goal));put('pct',fmt(Math.floor(1000*step/goal)/10,1)+'%')
  }
- const details=[err,pausing&&cloud?'A pausa aguarda a conclusão do bloco atual.':null,late?'Sem sinal recente. O treino pode continuar. Confira a sessão no Colab.':null,
+ const details=[err,cloud&&remote.pending&&!working?'Confira a execução existente antes de retomar.':null,pausing&&cloud?'Aguarde o fim do passo e a confirmação do salvamento.':null,late?'Sem sinal recente. O treino pode continuar. Confira a sessão no Colab.':null,
   cloud&&remote.session?'Máquina · '+remote.session:null,cloud&&remote.session&&remote.run?'Pasta em /content · '+remote.run:null,
   run&&saved>0?'Último passo salvo · '+fmt(saved):null,cloud&&run&&!saved&&working?'Nenhum checkpoint confirmado ainda.':null]
  put('detail',details.filter(Boolean).join('\n'))
- hide('pause',!working||cloud&&!['resume','new'].includes(remote.operation)||pausing)
- hide('resume',working||(cloud?(!remote.run||r.step>=remote.goal||(!remote.session&&!remote.drive)):info.phase!=='paused'))
+ hide('pause',!working||cloud&&(!['resume','new','watch'].includes(remote.operation)||/^Baixando/.test(remote.phase))||pausing)
+ hide('resume',working||(cloud?(remote.pending||!remote.run||r.step>=remote.goal||(!remote.session&&!remote.drive)):info.phase!=='paused'))
+ hide('watch',!cloud||working||!remote.session||!remote.pending||!remote.cli)
+ if(cloud&&!initializedTuning&&remote.phase){
+  initializedTuning=true
+  if(remote.tuning){$('interval').value=remote.tuning.interval;$('precision').value=remote.tuning.precision;$('compare').checked=remote.tuning.compare}
+ }
+ const resumeOnly=cloud&&remote.session
+ const anchor=resumeOnly?$('detail'):$('driveLine')
+ if(anchor.nextElementSibling!==$('tuning'))anchor.after($('tuning'))
+ hide('tuning',!cloud||working||remote.pending||resumeOnly&&$('resume').hidden)
  hide('openColab',!cloud||!remote.session||!remote.cli)
  hide('reconnect',!cloud||!remote.session||!remote.cli||working)
- hide('pull',!cloud||!remote.sha||!remote.session||working);for(const k of ['stop','forget'])hide(k,!cloud||!remote.session||working)
+ hide('pull',!cloud||remote.pending||!remote.sha||!remote.session||working);for(const k of ['stop','forget'])hide(k,!cloud||!remote.session||working)
  hide('config',working||cloud&&remote.session)
  const active=!!(run||working||events.length)
  if(active&&$('train').lastElementChild!==$('config'))$('train').append($('config'))
@@ -128,9 +139,10 @@ function show(){
  if(metrics){
   const valStep=m.valStep??validation.step
   put('checkpoint',num(saved)&&saved>0?'Salvo · '+fmt(saved):'')
-  const eta=working&&!pausing&&!late&&last.rate>0&&step<goal&&(!cloud||busy&&m.stage==='Treinando')?(goal-step)*(cloud?last.context*last.batch/last.rate:1/last.sps):null
+  const rate=cloud&&last.overall>0?last.overall:last.rate
+  const eta=working&&!pausing&&!late&&last.rate>0&&step<goal&&(!cloud||busy&&m.stage==='Treinando')?(goal-step)*(cloud?last.context*last.batch/rate:1/last.sps):null
   $('stats').replaceChildren(...[['Erro de treino',fmt(last.ce,3)],['Validação'+(num(valStep)?' · '+fmt(valStep):''),fmt(m.val??validation.val,3)],['Tokens/s',fmt(last.rate,1)],['Treino restante',num(eta)?'≈ '+duration(eta):'—']].map(([k,v])=>{const cell=node('div','');cell.append(node('small',k),node('b',v));return cell}))
-  const rows=[['Dispositivo',cloud?m.device||r.device:'CPU'],['Parâmetros',m.params??r.params],['Contexto',last.context??(cloud?r.context:local.c?.T)],['Lote',last.batch??(cloud?undefined:local.c?.batch)],['Tokens processados',last.tokens??r.tokens],['Perda total',fmt(last.loss,4)],['JEPA',fmt(last.jepa,4)],['Gradiente',fmt(last.grad,4)],['Taxa de aprendizado',num(last.lr)?last.lr.toExponential(2):'—'],['Memória GPU',num(m.vram)?fmt(m.vram)+' / '+fmt(m.capacity)+' MiB':null],['RAM do processo',num(m.ram)?fmt(m.ram)+' MiB':!cloud&&num(local.sensors?.ram)?fmt(local.sensors.ram)+' MiB':null],['Destino',cloud?(remote.drive?'Google Drive':'Disco temporário'):'Celular'],['Execução',cloud?remote.run:info.name],['Arquivo na máquina',cloud&&remote.run?'/content/'+remote.run+'/atividade.log':null]]
+  const rows=[['Dispositivo',cloud?m.device||r.device:'CPU'],['Parâmetros',m.params??r.params],['Contexto',last.context??(cloud?r.context:local.c?.T)],['Lote',last.batch??(cloud?undefined:local.c?.batch)],['Média da execução',num(last.overall)?fmt(last.overall,1)+' tok/s':null],['Tokens processados',last.tokens??r.tokens],['Perda total',fmt(last.loss,4)],['JEPA',fmt(last.jepa,4)],['Gradiente',fmt(last.grad,4)],['Taxa de aprendizado',num(last.lr)?last.lr.toExponential(2):'—'],['Precisão',m.precision],['Microlote',m.micro],['Compilação',num(m.compiled)?(m.compiled?'Ativa':'Desligada'):null],['GPU em uso',cloud?(num(m.util)?fmt(m.util)+'%':'Sem leitura'):null],['Pico alocado',num(m.peak)?fmt(m.peak)+' MiB':null],['Memória GPU',num(m.vram)?fmt(m.vram)+' / '+fmt(m.capacity)+' MiB':null],['RAM do processo',num(m.ram)?fmt(m.ram)+' MiB':!cloud&&num(local.sensors?.ram)?fmt(local.sensors.ram)+' MiB':null],['Destino',cloud?(remote.drive?'Google Drive':'Disco temporário'):'Celular'],['Execução',cloud?remote.run:info.name],['Arquivo na máquina',cloud&&remote.run?'/content/'+remote.run+'/atividade.log':null]]
   $('extra').replaceChildren(...rows.filter(([,v])=>v!=null).flatMap(([k,v])=>[node('dt',k),node('dd',num(v)?fmt(v):v)]))
   plot(points)
  }
@@ -152,17 +164,18 @@ function refresh(){
 click('start',async()=>{
  if(cloud){
   if(!remote.cli)throw Error('Abra hierjepa4 colab no Termux.')
-  if(!confirm('Solicitar uma GPU T4 para '+$('goal').value+' passos? O uso pode consumir recursos. Se houver erro, confira a sessão e encerre a GPU.'))return
+  if(!confirm('Solicitar uma GPU T4 para '+$('goal').value+' passos? O uso pode consumir recursos mesmo sem o celular conectado. Se houver erro, confira a sessão e encerre a GPU.'))return
   if(+$('goal').value>300&&!confirm('Treino longo. Pode exigir várias sessões e muitas horas. Continuar?'))return
-  await api('cloud',{op:'new',steps:+$('goal').value,large:$('data').value==='large',profile:$('profile').value,drive:$('drive').checked})
+  await api('cloud',{op:'new',...options(),steps:+$('goal').value,large:$('data').value==='large',profile:$('profile').value,drive:$('drive').checked})
  }else await api('new',{dataset:'chat',mode:'instruction',d:32,m:32,z:16,L:2,K:2,T:48,batch:2,seed:23,rolls:4,gr:1,ng:256,hop:4,span:16,vocab:512,steps:+$('goal').value,lr:.002})
  await refresh();$('progress').scrollIntoView({block:'start'})
 })
 for(const op of ['pause','resume','stop','pull','forget','link'])click(op,async()=>{
  if(cloud&&op==='stop'&&!confirm('Encerrar a máquina? Sem cópia no Drive, o progresso remoto será perdido.'))return
- if(cloud&&op==='resume'&&!confirm('Retomar o treino usando a GPU?'))return
- await api(cloud?'cloud':op,{op:op==='link'?'connect':op})
+ if(cloud&&op==='resume'&&!confirm('Continuar do checkpoint? A GPU pode continuar consumindo recursos sem o celular até a meta, a pausa ou o fim da sessão.'))return
+ await api(cloud?'cloud':op,{op:op==='link'?'connect':op,...(cloud&&op==='resume'?options():{})})
 })
+click('watch',()=>api('cloud',{op:'watch'}))
 click('reconnect',()=>api('cloud',{op:'connect'}))
 function clearChat(){hist=[];$('messages').replaceChildren();put('used','')}
 $('selected').onchange=$('clear').onclick=clearChat
@@ -177,6 +190,14 @@ click('ask',async()=>{
  }catch(e){put('used','');throw e}
 })
 $('upload').onchange=async()=>{try{if($('upload').files[0]){let r=await api('hj4',$('upload').files[0]);await refresh();$('selected').value=r.name;clearChat()}}catch(e){fail(e)}}
-tab('train');refresh().then(()=>mode(remote.cli||!!remote.session)).catch(fail)
+async function checkActive(){
+ await refresh()
+ if(remote.session&&remote.pending&&remote.cli&&!remote.working){
+  await api('cloud',{op:'watch'})
+  await refresh()
+ }
+}
+tab('train');refresh().then(()=>{mode(remote.cli||!!remote.session);if(remote.pending&&!remote.error)return checkActive()}).catch(fail)
+window.addEventListener('online',()=>checkActive().catch(fail))
 setInterval(()=>{if(!document.hidden)refresh().catch(()=>{})},1600)
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh().catch(fail)})

@@ -6,7 +6,7 @@ O limite da V3 e a recorrência serial tornam cara a reprodução exata em GPU. 
 
 O tokenizer BPE de 1.024 símbolos vem de dialogos.jepa. Sem transferência de pesos de linguagem. A matriz de entrada é compartilhada com a saída. A CE ignora os turnos do usuário. Um preditor linear compartilhado usa o último estado de um bloco para prever a média normalizada dos estados do próximo, com alvo sem gradientes. Tamanhos 16 e 128, MSE média com peso 0,08. Esse alvo contextual também vê o prefixo. É uma adaptação experimental. Os logits causais não leem o alvo. Ainda faltam ablações de SIGReg, delta, MoE, recirculação, INT, quatro vias e quantização nessa nova rede.
 
-Usamos AdamW, clipping, BF16 se suportado, FP32 caso contrário. 8.192 posições por atualização na receita padrão. Para mais de quatro passos o currículo progride de 512 a 2.048 e 8.192. A contagem inclui perguntas, tokens especiais e repetições. Os passos curtos usam janela completa. Não há ainda ajuste automático de lote para falta de memória. Dividir o lote não resolve a memória de uma sequência longa. O painel limita opções ao alvo de 50M. Os tamanhos maiores do código Python são experimentos não validados e não abrem no leitor móvel.
+Usamos AdamW, clipping, FP16 com GradScaler na T4, BF16 quando disponível nativamente em GPUs CUDA compatíveis e FP32 em CPU. 8.192 posições por atualização na receita padrão. Para mais de quatro passos o currículo progride de 512 a 2.048 e 8.192. A contagem inclui perguntas, tokens especiais e repetições. Os passos curtos usam janela completa. O microlote é ajustado à memória disponível, com acumulação de gradientes. Dividir o lote não resolve a memória de uma sequência longa. O painel limita opções ao alvo de 50M. Os tamanhos maiores do código Python são experimentos não validados e não abrem no leitor móvel.
 
 ## Dados
 
@@ -49,4 +49,28 @@ python tests/test_monitor.py
 python v4/data.py local/cache-pequeno
 python tests/test_monitor.py local/cache-pequeno
 python tests/check4.py local/cache-pequeno
+```
+
+## Beta 4 • treinamento contínuo
+
+O processo do Colab permanece em primeiro plano durante um único comando da CLI. Não há serviço externo de controle. O monitor recebe eventos pelo fluxo do processo e usa arquivos do próprio runtime para recuperar leituras após interrupção do fluxo. Cada tentativa tem um identificador e um marcador de pausa próprios. O processo mantém uma trava exclusiva no diretório da execução durante o treino. O encerramento do runtime, a expiração da conta e a disponibilidade de GPU permanecem sob controle do Colab. O ciclo de recuperação só consulta a sessão existente.
+
+Cada passo usa as mesmas janelas sorteadas pelo índice global da atualização. Enquanto o modelo processa um lote, uma thread prepara o próximo em memória de CPU, fixada para transferências CUDA. O lote lógico continua em 8.192 posições. Para decidir o primeiro microlote, o motor usa uma estimativa conservadora da memória livre. Se faltar memória no forward ou backward, descarta os gradientes parciais e repete a mesma amostra com menos sequências. A CE é ponderada pela quantidade de posições supervisionadas e a perda latente pelo número de sequências. O motor não divide uma única sequência. Falhas na atualização do otimizador ou na validação exigem retomar o último checkpoint válido.
+
+Em FP16, o motor desfaz a escala antes de limitar o gradiente. Se o gradiente não for finito, reduz a escala e tenta o mesmo passo até oito vezes. O checkpoint inclui a escala e o estado do AdamW. Checkpoints anteriores sem escala são aceitos com escala inicial nova. Os hashes da configuração, dados e BPE precisam corresponder. O ajuste de precisão pode mudar a trajetória numérica.
+
+O benchmark opcional mede a mediana das últimas três de cinco chamadas de forward e backward para cada modo. Verifica perdas e normas dos gradientes com tolerância relativa de 2% e absoluta de 0,0002. Seleciona o modo compilado quando o tempo mediano cai mais de 3% e os controles passam. Esse critério não inclui a amortização da compilação. Em caso de falha, tenta a execução normal. A comparação não mede a qualidade linguística.
+
+### Testes locais desta versão
+
+- Em CPU Linux, a retomada de um checkpoint do perfil 50M avançou do passo 1 para o 2, com validação, gravação, verificação e releitura do AdamW. Esse teste usou o cache pequeno do projeto.
+- No perfil teste em FP32, um passo da beta 3 seguido de cinco da beta 4 produziu pesos, estado do otimizador e exportação idênticos aos seis passos sem interrupção da beta 4.
+- Na comparação opcional em CPU, perfil teste, contexto de 8.192, a mediana foi 91,8 ms no modo normal e 70,9 ms no compilado. A primeira chamada compilada levou 44,2 s. São leituras pontuais dessa máquina. Nenhum ganho na T4 foi medido.
+- A suíte offline verificou divisão do lote com máscaras desiguais, leitura repetida do registro sem duplicação, execução sem leitor de saída, pausa por arquivo e retomada. O transporte nessa suíte é o sistema de arquivos local. Login, queda real de rede, Drive, T4, GradScaler em GPU e transferência pela CLI em Android precisam de verificação em dispositivo.
+
+Acrescente aos testes da seção anterior os comandos abaixo. O segundo executa o benchmark opcional e requer um diretório novo para medir desde o primeiro passo.
+
+```bash
+python tests/test_beta4.py local/cache-pequeno
+python v4/train.py local/ensaio-compile --cache local/cache-pequeno --steps 3 --compare
 ```

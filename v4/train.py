@@ -1,6 +1,7 @@
 from model import *
 from data import prepare
 from events import emit
+import performance as perf
 import argparse, numpy as np, shutil
 def sha(p):
     with p.open('rb') as f:return hashlib.file_digest(f,'sha256').hexdigest()
@@ -12,7 +13,7 @@ def restore(folder,device):
         if file.is_file() and sha(file)==p.read_text():
             return torch.load(file,map_location=device,weights_only=True)
     if list(folder.glob('s*.ok')):raise ValueError('Nenhuma cópia válida. Preserve a pasta para recuperação.')
-def train(folder,cache,profile='teste',goal=3,large=False,seconds=0,ctx=8192,seed=23,aux=.08,chunk=0):
+def train(folder,cache,profile='teste',goal=3,large=False,seconds=0,ctx=8192,seed=23,aux=.08,chunk=0,precision="auto",interval=300,compare=False,pause_file=None,min_step=0):
     folder=Path(folder);folder.mkdir(parents=True,exist_ok=True)
     d=WIDTH[profile];gpu=torch.cuda.is_available()
     name=torch.cuda.get_device_name(0) if gpu else 'CPU'
@@ -33,85 +34,119 @@ def train(folder,cache,profile='teste',goal=3,large=False,seconds=0,ctx=8192,see
     cp=restore(folder,'cpu')
     if cp and cp['config']!=config:raise ValueError('Configuração alterada. Escolha outra sessão.')
     m=Model(d).to(device);opt=torch.optim.AdamW(m.parameters(),lr=.001,weight_decay=.01,foreach=False)
+    if not cp and min_step:raise ValueError('Checkpoint ausente. Retomada cancelada para proteger o progresso.')
+    dtype=perf.precision(device,precision)
+    scaler=torch.amp.GradScaler('cuda',enabled=dtype==torch.float16,init_scale=4096.)
+    mode={torch.float16:'FP16',torch.bfloat16:'BF16',torch.float32:'FP32'}[dtype]
+    emit('etapa',f'{mode} • lote automático • salvar a cada {interval} s',precision=mode)
     step=tokens=last=0
     if cp:
         step,tokens,last=cp['step'],cp['tokens'],cp['chunk']
+        if step<min_step:raise ValueError('Checkpoint anterior ao passo salvo. Confira a pasta antes de continuar.')
         emit('etapa',f'Retomando do passo {step}')
-        m.load_state_dict(cp['weights']);opt.load_state_dict(cp['opt']);del cp
+        m.load_state_dict(cp['weights']);opt.load_state_dict(cp['opt'])
+        if scaler.is_enabled() and cp.get('scaler'):scaler.load_state_dict(cp['scaler'])
+        del cp
     if (chunk and last>=chunk) or step>=goal:
         if not (folder/'status.json').exists() or json.loads((folder/'status.json').read_text())['step']!=step:
             write(folder/'status.json',dict(step=step,goal=goal,profile=profile,tokens=tokens,chunk=last))
         m.export(folder/'mobile.hj4')
         return json.loads((folder/'status.json').read_text())
-    bf=device=='cuda' and torch.cuda.is_bf16_supported()
-    def batch(k,b,t,r):
-        rows=[]
-        for _ in range(b):
-            for trial in range(100):
-                i=r.randrange(len(data[k])-t)
-                v=data[k][i:i+t+1]
-                if (v[1:,1]>=0).any():break
-            else:raise ValueError('Janela sem respostas.')
-            rows.append(v)
-        a=torch.tensor(np.stack(rows),device=device,dtype=torch.long)
-        return a[:,:-1,0],a[:,1:,1]
     def save():
         file=folder/f's{step:010d}.pt'
         tmp=file.with_suffix('.tmp')
-        torch.save(dict(config=config,weights=m.state_dict(),opt=opt.state_dict(),step=step,tokens=tokens,chunk=chunk),tmp)
+        torch.save(dict(config=config,weights=m.state_dict(),opt=opt.state_dict(),scaler=scaler.state_dict(),step=step,tokens=tokens,chunk=chunk),tmp)
         checksum=sha(tmp);os.replace(tmp,file)
         if sha(file)!=checksum:raise IOError('Falha de verificação do checkpoint')
-        file.with_suffix('.ok').write_text(checksum)
+        ok=file.with_suffix('.ok')
+        staging=ok.with_suffix('.pending');staging.write_text(checksum);os.replace(staging,ok)
         for old in sorted(folder.glob('s*.ok'))[:-2]:
             old.unlink();old.with_suffix('.pt').unlink(missing_ok=True)
+    pipeline=perf.Pipeline(data['train'],goal,ctx,seed,gpu)
+    pause=Path(pause_file) if pause_file else folder/'pause'
+    if gpu:torch.cuda.reset_peak_memory_stats()
     start=time.monotonic();initial=tokens;lastsave=start
-    if step>=goal:return json.loads((folder/'status.json').read_text())
+    previous=None;mb=None;fn=m;util=None
     first=step;tick=start;prev=tokens
     emit('etapa',f'Iniciando bloco {chunk} no passo {step} de {goal}')
-    while step<goal:
-        # The last part always uses individual sequences of the requested length.
-        t=ctx if step>=int(goal*.65) or goal<=4 else min(ctx,512 if step<goal*.3 else 2048)
-        b=max(1,min(16,8192//t))
-        x,y=batch('train',b,t,random.Random(seed+step))
-        opt.zero_grad(set_to_none=True)
-        lr=(.001 if d<=224 else .00035)*min(1.,(step+1)/min(100,max(1,goal//20)))
-        for g in opt.param_groups:g['lr']=lr
-        with torch.autocast('cuda',dtype=torch.bfloat16,enabled=bf):
-            loss,ce,pred=m(x,y,aux)
-        loss.backward()
-        grad=torch.nn.utils.clip_grad_norm_(m.parameters(),1.,error_if_nonfinite=True);opt.step()
-        step+=1;tokens+=t*b
-        now=time.monotonic();end=step==goal or seconds and now-start>=seconds or (folder/'pause').exists()
-        if step==first+1 or step<=3 or now-tick>=3 or end:
-            if device=='cuda':torch.cuda.synchronize()
-            stamp=time.monotonic()
-            speed=round((tokens-prev)/max(.001,stamp-tick),1)
-            vram=round(torch.cuda.memory_allocated()/2**20,1) if gpu else None
-            try:ram=round(int(Path('/proc/self/statm').read_text().split()[1])*os.sysconf('SC_PAGE_SIZE')/2**20)
-            except Exception:ram=None
-            emit('treino',f'Passo {step}/{goal} • CE {ce.item():.4f} • {speed:.0f} tokens/s',
-                 step=step,goal=goal,tokens=tokens,rate=speed,ce=ce.item(),loss=loss.item(),jepa=pred.item(),
-                 grad=grad.item(),lr=lr,context=t,batch=b,elapsed=round(stamp-start,2),vram=vram,ram=ram,chunk=chunk)
-            tick=stamp;prev=tokens
-        if end or (not seconds and (step%100==0 or now-lastsave>=300)):
-            emit('etapa',f'Validando o passo {step}')
-            with torch.no_grad():
-                vx,vy=batch('dev',1,ctx,random.Random(419))
-                val=m(vx,vy,0)[1].item()
-            result=dict(step=step,goal=goal,profile=profile,params=count(d),tokens=tokens,context=t,ce=ce.item(),jepa=pred.item(),val=val,device=device,rate=round((tokens-initial)/max(.001,time.monotonic()-start),1),chunk=chunk,counts=meta)
-            if not math.isfinite(val):raise ValueError('Validação inválida')
-            emit('validacao',f'Validação • passo {step} • CE {val:.4f}',step=step,val=val,ce=ce.item(),tokens=tokens)
-            emit('etapa','Gravando e verificando o checkpoint')
-            save();write(folder/'status.json',result)
-            emit('salvo',f'Checkpoint conferido no passo {step}',step=step)
-            with (folder/'metrics.jsonl').open('a') as f:f.write(json.dumps(result)+'\n')
-            print('HIER_RESULT '+json.dumps(result),flush=True)
-            lastsave=time.monotonic()
-            if end:break
+    try:
+        while step<goal:
+            b,t=perf.shape(step,goal,ctx)
+            x,y=pipeline.next(step)
+            if previous!=t:
+                previous=t
+                mb=perf.initial_micro(b,t,d,torch.cuda.mem_get_info()[0]) if gpu else b
+                fn=perf.benchmark(m,x,y,aux,mb,dtype) if compare else m
+                emit('etapa',f'Contexto {t} • lote {b} • microlote {mb}')
+                tick=time.monotonic();prev=tokens
+            lr=(.001 if d<=224 else .00035)*min(1.,(step+1)/min(100,max(1,goal//20)))
+            for g in opt.param_groups:g['lr']=lr
+            retries=0
+            while True:
+                opt.zero_grad(set_to_none=True)
+                try:
+                    loss,ce,pred=perf.backward(fn,x,y,aux,mb,dtype,scaler)
+                except torch.cuda.OutOfMemoryError:
+                    if mb==1 and fn is m:raise
+                    if fn is m:mb//=2
+                    fn=m
+                    emit('etapa',f'Memória insuficiente • repetindo o mesmo passo com microlote {mb}')
+                except Exception as exc:
+                    if fn is m:raise
+                    fn=m
+                    emit('erro',f'Falha na compilação ({type(exc).__name__}). Repetindo sem compilação.')
+                else:
+                    scaler.unscale_(opt)
+                    grad=torch.nn.utils.clip_grad_norm_(m.parameters(),1.,error_if_nonfinite=False)
+                    if not torch.isfinite(grad+loss.detach()).item():
+                        if not scaler.is_enabled() or retries>=8:raise FloatingPointError('Perda ou gradiente inválido. Último checkpoint preservado.')
+                        scaler.update(new_scale=scaler.get_scale()/2)
+                        retries+=1
+                        emit('etapa',f'Reduzindo a escala FP16 para {scaler.get_scale():g} e repetindo o passo')
+                        continue
+                    scaler.step(opt);scaler.update()
+                    break
+                opt.zero_grad(set_to_none=True)
+                if gpu:torch.cuda.empty_cache()
+            step+=1;tokens+=t*b
+            now=time.monotonic();end=step==goal or seconds and now-start>=seconds or pause.exists()
+            checkpoint=end or now-lastsave>=interval
+            if step==first+1 or step<=3 or now-tick>=3 or checkpoint:
+                if device=='cuda':torch.cuda.synchronize()
+                stamp=time.monotonic()
+                speed=round((tokens-prev)/max(.001,stamp-tick),1)
+                vram=round(torch.cuda.memory_allocated()/2**20,1) if gpu else None
+                try:ram=round(int(Path('/proc/self/statm').read_text().split()[1])*os.sysconf('SC_PAGE_SIZE')/2**20)
+                except Exception:ram=None
+                util=pipeline.measure()
+                peak=round(torch.cuda.max_memory_allocated()/2**20,1) if gpu else None
+                emit('treino',f'Passo {step}/{goal} • CE {ce.item():.4f} • {speed:.0f} tokens/s',
+                     step=step,goal=goal,tokens=tokens,rate=speed,overall=round((tokens-initial)/max(.001,stamp-start),1),ce=ce.item(),loss=loss.item(),jepa=pred.item(),
+                     grad=grad.item(),lr=lr,context=t,peak=peak,util=util,micro=mb,precision=mode,compiled=int(fn is not m),batch=b,elapsed=round(stamp-start,2),vram=vram,ram=ram,chunk=chunk)
+                tick=stamp;prev=tokens
+            if checkpoint:
+                emit('etapa',f'Validando o passo {step}')
+                with torch.no_grad():
+                    vx,vy=perf.transfer(perf.sample(data['dev'],1,ctx,419),device)
+                    val=m(vx,vy,0)[1].item()
+                result=dict(step=step,goal=goal,profile=profile,params=count(d),tokens=tokens,context=t,ce=ce.item(),jepa=pred.item(),val=val,device=device,rate=round((tokens-initial)/max(.001,time.monotonic()-start),1),chunk=chunk,counts=meta)
+                if not math.isfinite(val):raise ValueError('Validação inválida')
+                emit('validacao',f'Validação • passo {step} • CE {val:.4f}',step=step,val=val,ce=ce.item(),tokens=tokens)
+                emit('etapa','Gravando e verificando o checkpoint')
+                save();write(folder/'status.json',result)
+                emit('salvo',f'Checkpoint conferido no passo {step}',step=step)
+                with (folder/'metrics.jsonl').open('a') as f:f.write(json.dumps(result)+'\n')
+                print('HIER_RESULT '+json.dumps(result),flush=True)
+                tick=lastsave=time.monotonic()
+                if end or pause.exists():break
+    finally:pipeline.close()
     emit('etapa','Exportando os pesos para o celular')
     m.export(folder/'mobile.hj4')
     return result
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('folder');p.add_argument('--cache',default='cache-v4');p.add_argument('--profile',choices=WIDTH,default='teste')
     p.add_argument('--steps',type=int,default=3);p.add_argument('--large',action='store_true');p.add_argument('--context',type=int,choices=[512,2048,4096,8192],default=8192)
-    a=p.parse_args();train(a.folder,a.cache,a.profile,a.steps,a.large,ctx=a.context)
+    p.add_argument('--precision',choices=['auto','fp16','fp32'],default='auto')
+    p.add_argument('--compare',action='store_true')
+    p.add_argument('--interval',type=int,choices=[120,300,600,900],default=300)
+    a=p.parse_args();train(a.folder,a.cache,a.profile,a.steps,a.large,ctx=a.context,precision=a.precision,compare=a.compare,interval=a.interval)

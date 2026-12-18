@@ -49,3 +49,7 @@ summary{cursor:pointer;padding-top:14px;font-size:14px}
 #checkpoint{font-size:12px}
 #phase{margin-top:9px!important}
 @media(max-width:370px){header,main{padding:12px}main{padding-bottom:110px}header{gap:6px}header strong{font-size:17px}#train article{padding:12px}#train h2{font-size:17px}#stats b{font-size:18px}}
+
+#tuning{border-top:1px solid #293c49;margin:10px 0 15px}
+#tuning summary{color:#83ead0;font-weight:600}
+#tuning[open] summary{margin-bottom:12px}
