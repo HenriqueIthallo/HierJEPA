@@ -1,4 +1,10 @@
-# HierJEPA 5.2 • beta 1
+# HierJEPA 5.2 • beta 2
+
+## Usar uma A100 já aberta
+
+Se a solicitação falhou no passo zero, abra `hierjepa5 colab` e toque em **Usar A100 ativa** na execução. Para um novo treino marque **Usar a GPU já ativa no Colab** e escolha o tipo correto. Confirme somente se a máquina é sua, está ociosa e é a única desse tipo na conta. Autorize o Drive no Termux se solicitado. A CLI pode informar se uma tarefa local está rodando, mas pode desconhecer atividades no navegador.
+
+Este modo experimental usa a API Python interna do google-colab-cli 0.8.1. Ele procura a GPU na conta autenticada, reutiliza um nome local ou cria um vínculo local para a sessão descoberta. Se não encontrar exatamente uma GPU do tipo escolhido, interrompe a tentativa. Não há reserva automática alternativa. O botão Desvincular libera o painel e preserva a sessão no Colab. Encerre a GPU no Colab depois do treino para evitar gastos adicionais.
 
 ## Treinar com PT550
 

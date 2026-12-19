@@ -4,12 +4,12 @@
 
 #circuit{margin:16px 0}.branches{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}.node51{width:auto;flex:1 1 40%;padding:11px 3px;font-size:13px;border:1px solid #416070}.node51[aria-pressed=true]{outline:2px solid white;outline-offset:1px}.wire{height:14px;width:2px;background:#6c8a99;margin:auto}#summary51 table{width:100%;font-size:12px;border-collapse:collapse;margin:13px 0;text-align:right;font-variant-numeric:tabular-nums}#summary51 td,#summary51 th{border-bottom:1px solid var(--line);padding:10px 2px}#summary51 :is(td,th):first-child{text-align:left;width:35%}#summary51 th{color:#adbfce}#summary51 td:nth-child(2){color:var(--mint)}#probeTag{overflow-wrap:anywhere}#results{scroll-margin-top:8px}@media(max-width:365px){nav button{font-size:11px}}
 </style>
-<main><header><b><svg width="35" height="35" viewBox="0 0 36 36"><rect width="36" height="36" rx="10" fill="#7ce9c5"/><g fill="none" stroke="#13362d" stroke-width="2" transform="rotate(-32 18 18)"><ellipse cx="18" cy="14" rx="12" ry="5"/><ellipse cx="18" cy="18" rx="12" ry="5"/><ellipse cx="18" cy="22" rx="12" ry="5"/></g></svg>HierJEPA</b><span class="badge">5.2 • beta 1</span></header>
+<main><header><b><svg width="35" height="35" viewBox="0 0 36 36"><rect width="36" height="36" rx="10" fill="#7ce9c5"/><g fill="none" stroke="#13362d" stroke-width="2" transform="rotate(-32 18 18)"><ellipse cx="18" cy="14" rx="12" ry="5"/><ellipse cx="18" cy="18" rx="12" ry="5"/><ellipse cx="18" cy="22" rx="12" ry="5"/></g></svg>HierJEPA</b><span class="badge">5.2 • beta 2</span></header>
 <section id="train"><h1>Treinamento</h1>
-<article id="live" hidden><div class="row"><small id="tag" class="mint"></small><small id="pct"></small></div><h2 id="trainTitle"></h2><span id="count"></span><progress id="bar" max="100"></progress><div id="issue" class="del"></div><div class="row"><button id="pause" onclick="op('pause')">Pausar</button><button id="resume" onclick="op('resume')">Retomar</button><button id="pull" onclick="op('pull')">Recuperar</button><button id="stop" onclick="if(confirm('Encerrar a GPU? Arquivos fora do Drive podem ser perdidos.'))op('stop')">Encerrar GPU</button></div><p id="warning"></p>
+<article id="live" hidden><div class="row"><small id="tag" class="mint"></small><small id="pct"></small></div><h2 id="trainTitle"></h2><span id="count"></span><progress id="bar" max="100"></progress><div id="issue" class="del"></div><div class="row"><button id="pause" onclick="op('pause')">Pausar</button><button id="resume" onclick="op('resume')">Retomar</button><button id="pull" onclick="op('pull')">Recuperar</button><button id="stop" onclick="if(confirm('Encerrar a GPU? Arquivos fora do Drive podem ser perdidos.'))op('stop')">Encerrar GPU</button></div><button id="attach" hidden>Usar GPU ativa</button><button id="detach" hidden>Desvincular</button><p id="warning"></p>
 <div class="grid" id="stats"></div><label>Histórico por passo<select id="metric" onchange="paint()"><option value="ce">Erro de treino</option><option value="val">Validação</option><option value="speed">Tokens por segundo</option><option value="jepa">JEPA</option><option value="gpu">Pico de GPU em MiB</option></select></label><canvas id="chart"></canvas><small id="scale"></small><details><summary>Registro da execução</summary><pre id="logs"></pre><button id="ck">Baixar estado de treino</button></details></article>
 <article id="config"><h2>Nova execução</h2><label>Motor<select id="mode" onchange="change()"><option value="light">Neste celular · ajuste leve</option><option value="cpu">Neste celular · rede inteira</option><option value="cloud">Google Colab · GPU</option></select></label>
-<p id="hint"></p><div id="cloud" hidden><div class="row"><select id="gpu"><option>T4</option><option>L4</option><option>A100</option></select><button id="connect">Conectar</button></div><label><input type="checkbox" id="drive" checked> Salvar no Google Drive</label>
+<p id="hint"></p><div id="cloud" hidden><div class="row"><select id="gpu"><option>T4</option><option>L4</option><option>A100</option></select><button id="connect">Conectar</button></div><label><input type="checkbox" id="useActive"> Usar a GPU já ativa no Colab</label><label><input type="checkbox" id="drive" checked> Salvar no Google Drive</label>
 <label><input type="checkbox" id="pt550" onchange="preset()"> Usar HierJEPA-PT550.zip do Drive</label>
 <p id="packInfo" hidden>Coloque o ZIP sem extrair na raiz de Meu Drive. 400 mil textos, 100 mil diálogos e 50 mil problemas. A meta em passos será calculada após a preparação. A primeira leitura pode demorar.</p></div>
 <label id="baseModel">Modelo base<select id="sourceModel"></select></label>
@@ -101,11 +101,16 @@ async function refresh(){
  if(!c.id)return
  $('tag').textContent=({cpu:'CPU',cloud:'COLAB',light:'AJUSTE LOCAL'})[c.cfg.mode]+' · '+c.cfg.dataset+(c.category?' · '+c.category:'')
  $('trainTitle').textContent=(s.busy||c.finished||c.phase!=='Treinando no Colab'?c.phase:'Conexão interrompida. Recupere o resultado antes de retomar.');$('issue').textContent=c.error||''
- $('count').textContent='Passo '+fmt(c.step)+' de '+fmt(c.cfg.steps)+' · Salvo '+fmt(c.saved)
+ $('count').textContent=c.cfg.pt550&&c.cfg.steps===1&&!c.step?'Aguardando preparação do PT550':'Passo '+fmt(c.step)+' de '+fmt(c.cfg.steps)+' · Salvo '+fmt(c.saved)
  $('pct').textContent=($('bar').value=c.step/c.cfg.steps*100).toFixed(1)+'%'
  $('pause').hidden=!s.busy;$('resume').hidden=s.busy||!!c.finished
  $('pull').hidden=$('stop').hidden=s.busy||!c.reserved
- $('warning').textContent=c.reserved?'GPU reservada. Pausar mantém a cobrança. Sessão '+c.session:''
+ $('attach').hidden=s.busy||!s.cloud||c.cfg.mode!=='cloud'||!!c.finished||!!c.reserved||!!c.step||!!c.saved||!!c.use_active
+ $('attach').textContent='Usar '+c.cfg.gpu+' ativa'
+ $('resume').textContent=c.use_active?'Retomar na GPU ativa':'Retomar'
+ $('detach').hidden=s.busy||!c.linked
+ if(c.linked)$('stop').hidden=true
+ $('warning').textContent=c.linked?'GPU vinculada. Encerre pelo Colab quando terminar para evitar cobrança.':c.reserved?'GPU reservada. Pausar mantém a cobrança. Sessão '+c.session:''
  $('stats').innerHTML=[['Erro de treino',c.ce],['Validação',c.val],['Val. texto',c.categories?.texto],['Val. diálogo',c.categories?.conversa],['Val. matemática',c.categories?.matematica],['Tokens/s',Math.round(c.speed||0)],['Tokens nesta sessão',c.tokens],['JEPA',c.jepa],['Pico GPU · MiB',c.gpu||null],['Painel · RAM MiB',s.ram]].filter(x=>x[1]!=null).map(([n,v])=>'<div class="stat"><small>'+n+'</small><b>'+fmt(v)+'</b></div>').join('')
  $('logs').textContent=c.id+'\n'+c.points.slice(-50).reverse().map(p=>'Passo '+p.step+' · CE '+fmt(p.ce)+' · '+fmt(Math.round(p.speed))+' tok/s').join('\n')
  $('ck').hidden=c.cfg.mode!=='cpu'||!c.saved;paint()
@@ -120,6 +125,9 @@ function paint(){
  g.strokeStyle=g.fillStyle=m==='val'?'#cbb5fc':'#7ce9c5';g.lineWidth=4;g.beginPath()
  v.forEach((x,i)=>{let px=6+(w-12)*(a[i].step-a[0].step)/Math.max(1,a.at(-1).step-a[0].step),py=hi===lo?130:240-220*(x-lo)/(hi-lo);g.lineTo(px,py);g.fillRect(px-4,py-4,8,8)});g.stroke()
 }
+function agree(gpu){return confirm('Usar a única '+gpu+' ativa nesta conta? Confirme que ela é sua, está ociosa e pode receber o treino. A GPU continuará ligada ao terminar e pode consumir créditos.')}
+$('attach').onclick=()=>{if(agree(s.current.cfg.gpu))op('attach',{confirmed:true})}
+$('detach').onclick=()=>{if(confirm('Desvincular apenas o painel? A GPU continuará ativa no Colab.'))op('detach')}
 async function op(op,params={}){if(op==='resume'&&s.current.cfg.mode==='cloud'&&!confirm('Confirme que a execução anterior está parada. Retomar pode consumir créditos.'))return;await post('run',{op,...params});clearTimeout(pollTimer);await poll()}
 $('start').onclick=async()=>{
  let a={}
@@ -129,7 +137,9 @@ $('start').onclick=async()=>{
  a.model=$('sourceModel').value
  a.pt550=a.mode==='cloud'&&$('pt550').checked;a.epochs=+$('epochs').value
  if(a.pt550){a.dataset='PT550';a.steps=1}
- if(a.mode==='cloud'&&!confirm((a.pt550?'Ler PT550 do Drive':'Enviar '+a.dataset)+' e reservar '+a.gpu+'? Pode consumir créditos.'))return
+ a.use_active=a.mode==='cloud'&&$('useActive').checked
+ if(a.use_active&&!agree(a.gpu))return
+ if(a.mode==='cloud'&&!a.use_active&&!confirm((a.pt550?'Ler PT550 do Drive':'Enviar '+a.dataset)+' e reservar '+a.gpu+'? Pode consumir créditos.'))return
  if(a.mode==='cpu'&&a.size==='50M'&&!confirm('O treino de 50M exige bastante RAM. Continuar?'))return
  a.confirmed=a.mode==='cloud';await op('start',a);scrollTo(0,0)
 }

@@ -69,7 +69,7 @@ class Handler(BaseHTTPRequestHandler):
             if op=='analysis':return self.send(analysis5.action(a))
             if op=='state':return self.send(state())
             if op=='run':
-                if a['op'] in ('resume','start'):check(not analysis5.running,'Aguarde a análise')
+                if a['op'] in ('resume','start','attach'):check(not analysis5.running,'Aguarde a análise')
                 action(a)
             elif op=='download':
                 if a['kind']=='model':f=model(a['name'])
@@ -103,5 +103,7 @@ if __name__=='__main__':
         target=models/('externo-'+hashlib.sha256(src.read_bytes()).hexdigest()[:10]+'.hj5')
         if not target.exists():shutil.copyfile(src,target)
     http=ThreadingHTTPServer(('127.0.0.1',8775),Handler)
-    print('HierJEPA 5.2 beta 1 • http://'+url,flush=True)
-    http.serve_forever()
+    print('HierJEPA 5.2 beta 2 • http://'+url,flush=True)
+    try:http.serve_forever()
+    except KeyboardInterrupt:print('Painel encerrado.')
+    finally:http.server_close()

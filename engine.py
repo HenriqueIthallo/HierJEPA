@@ -138,7 +138,7 @@ def local(folder,cfg):
             if pause:break
     finally:r.close()
 def cli(*args,interactive=False):
-    p=subprocess.run(['colab',*args],capture_output=not interactive,text=True,timeout=900)
+    p=subprocess.run(['colab',*args],stdout=None if interactive else subprocess.PIPE,text=True,timeout=900)
     check(not p.returncode,'Falha no Colab em '+args[0]+'. Confira a conta e a sessão no terminal.')
     return p.stdout or ''
 def listen(cmd,folder):
@@ -146,6 +146,7 @@ def listen(cmd,folder):
     with subprocess.Popen(cmd,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True) as proc:
         for line in proc.stdout:
             s=line.strip()
+            if cmd[0]=='colab' and s:print(s,flush=True)
             if s.startswith('GOAL '):update(cfg=dict(current['cfg'],steps=int(s[5:])))
             if s.startswith('METRIC '):point(**json.loads(s[7:]))
             if s.startswith('CATEGORIES '):update(categories=json.loads(s[11:]))
@@ -156,6 +157,21 @@ def listen(cmd,folder):
                 update(val=val,points=ps[:-1]+[dict(ps[-1],val=val)] if ps else [])
             if s:last=s
         check(proc.wait()==0,'Treino interrompido. '+(last[:180] if cmd[0]!='colab' else 'Consulte a sessão Colab e recupere o resultado.'))
+def link_active(gpu):
+    update(phase='Buscando '+gpu+' ativa na conta do Colab')
+    alias=current.get('alias') or 'hj'+secrets.token_hex(5)
+    proc=subprocess.run([sys.executable,str(base/'active_gpu.py'),alias,gpu,current.get('fingerprint','')],
+                        stdout=subprocess.PIPE,text=True,timeout=90)
+    errors={2:'Nenhuma '+gpu+' ativa nesta conta. Confira Conectar e o Termux.',
+            3:'Mais de uma '+gpu+' ativa. Não foi possível escolher com segurança.',
+            4:'A sessão não está acessível pela CLI.',
+            5:'A sessão mudou. Verifique a máquina antes de continuar.',
+            6:'A CLI já está executando outra tarefa nessa GPU.'}
+    check(proc.returncode==0,errors.get(proc.returncode,'Falha ao consultar sessões. Toque em Conectar e confira o Termux.'))
+    result=json.loads(next(line[11:] for line in proc.stdout.splitlines() if line.startswith('HJ_SESSION ')))
+    update(session=result['session'],alias=alias,fingerprint=result['fingerprint'],reserved=True,linked=True)
+    return result['session']
+
 def full(folder,cfg):
     from task import args
     ds=sets/cfg['dataset']
@@ -168,10 +184,13 @@ def full(folder,cfg):
         return
     check(shutil.which('colab'),'Abra hierjepa5 colab para retomar')
     session=current['session'];remote='/content/'+folder.name
-    if not current.get('reserved'):
+    if current.get('use_active'):
+        session=link_active(cfg['gpu'])
+        if (folder/'pause').exists():raise ValueError('Pausa antes do treino. Confira a GPU ativa.')
+    elif not current.get('reserved'):
         if current.get('saved'):check(cfg['drive'],'Sem checkpoint no Drive')
         update(phase='Solicitando '+cfg['gpu'])
-        cli('new','-s',session,'--gpu',cfg['gpu'])
+        cli('new','-s',session,'--gpu',cfg['gpu'],interactive=True)
         update(reserved=True)
     if cfg['drive']:
         update(phase='Autorize o Drive no terminal')
@@ -209,7 +228,10 @@ def work(op):
     global busy
     folder=jobs/current['id'];cfg=current['cfg']
     try:
+        if op=='detach':
+            update(reserved=False,linked=False,phase='Desvinculada. Confira a GPU no Colab.');return
         if op=='stop':
+            check(not current.get('linked'),'Encerre esta sessão pelo Colab')
             cli('stop','-s',current['session']);update(reserved=False,phase='GPU encerrada');return
         if op=='pull':pull(folder)
         elif cfg['mode']=='light':local(folder,cfg)
@@ -219,7 +241,9 @@ def work(op):
         tmp=models/(folder.name+'.tmp');shutil.copyfile(dest,tmp);tmp.replace(tmp.with_suffix('.hj5'))
         complete=current.get('saved',0)>=current['cfg']['steps']
         update(phase='Concluído' if complete else 'Pausado',finished=complete)
-        if complete and current.get('reserved'):
+        if complete and current.get('linked'):
+            update(reserved=False,linked=False,phase='Concluído. A GPU continua ativa no Colab.')
+        elif complete and current.get('reserved'):
             cli('stop','-s',current['session']);update(reserved=False)
     except Exception as e:update(phase='Verifique a execução',error=str(e)[:300])
     finally:
@@ -256,12 +280,17 @@ def action(a):
             check(cfg['mode']!='cpu' or importlib.util.find_spec('torch'),'Abra hierjepa5 cpu')
             key=time.strftime('v5-%Y%m%d-%H%M%S-')+secrets.token_hex(2)
             (jobs/key).mkdir()
-            current=dict(id=key,cfg=cfg,phase='Preparando',session='hj'+secrets.token_hex(5),points=[],step=0,saved=0)
-        elif op=='resume':
+            current=dict(id=key,cfg=cfg,phase='Preparando',session='hj'+secrets.token_hex(5),use_active=cfg['mode']=='cloud' and a.get('use_active') is True,points=[],step=0,saved=0)
+        elif op in ('resume','attach'):
             check(current and not current.get('finished'),'Selecione uma execução incompleta')
+            if op=='attach':
+                check(a.get('confirmed') is True and current['cfg']['mode']=='cloud' and not current.get('reserved') and not current.get('saved') and not current.get('step'),'Vínculo indisponível')
+                check(shutil.which('colab'),'Abra hierjepa5 colab')
+                update(use_active=True)
             if current['cfg']['mode']=='cpu':check(importlib.util.find_spec('torch'),'Abra hierjepa5 cpu')
             (jobs/current['id']/'pause').unlink(missing_ok=True)
             if current['cfg']['mode']=='cloud':check(current.get('reserved') or current['cfg']['drive'],'Sem cache no Drive')
+        elif op=='detach':check(current.get('linked') and current.get('reserved'),'Sem vínculo')
         elif op in ['stop','pull']:check(current.get('reserved'),'Sem sessão')
         else:raise ValueError('Operação desconhecida')
         update(error='',phase='Preparando')
