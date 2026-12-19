@@ -1,4 +1,12 @@
-# HierJEPA 5.2 • beta 3
+# HierJEPA 5.2 • beta 4
+
+## Conta do Colab
+
+Com o painel parado, execute `hierjepa5 atualizar --sem-abrir && hierjepa5 colab`. No topo de Treinar toque em Entrar e abra a página do Google. Cole o código de autorização somente no painel local. A CLI tenta renovar o acesso salvo. Se a máquina exigir consentimento para o Drive, autorize no navegador e confirme no painel. Sair remove a autorização local da CLI e pode limpar vínculos locais. Confira o uso da GPU no Colab.
+
+O cofre do GNOME e a chave de desbloqueio ficam juntos na pasta privada ~/.hj5-linux/private do Ubuntu para permitir a reabertura automática. Quem tiver acesso aos arquivos desse usuário pode acessar a conta. Não compartilhe a pasta nem seus backups. A versão anterior descartava as credenciais ao fechar.
+
+Os controles de recuperação ficam em Gerenciar sessão. Se a CLI marcar uma execução antiga como ocupada, o painel só aceita o marcador dessa mesma execução com identidade da máquina confirmada, resultado recuperado e verificado, e kernels ociosos. Em caso de dúvida, confira a máquina em Abrir no Colab.
 
 ## Acompanhar o treino
 

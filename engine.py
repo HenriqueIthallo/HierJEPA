@@ -1,3 +1,4 @@
+from account import account
 import ctypes as c, hashlib, importlib.util, json, math, os, random, re, secrets, shutil, struct, subprocess, sys, threading, time, zipfile
 from pathlib import Path
 from mobile import tok,lib,Reader,base
@@ -78,8 +79,18 @@ def rows(p):
 lock=threading.RLock()
 busy=False
 current={}
+def clean_error(text):
+    if 'timed out' in text:return 'A sessão demorou para responder. Confira a conexão e a conta.'
+    if 'Command ' in text or '/root/' in text:return 'Falha na comunicação com o Colab.'
+    if 'outra tarefa' in text:return 'GPU marcada como ocupada. Confira a sessão antes de retomar.'
+    return text[:240]
+
 def readjob(folder):
-    return json.loads((folder/'run.json').read_text())
+    job=json.loads((folder/'run.json').read_text())
+    job['error']=clean_error(job.get('error') or '')
+    for ev in job.get('events',[]):
+        if ev['kind']=='erro':ev['text']=clean_error(ev['text'])
+    return job
 def history():
     return sorted(jobs.glob('*/run.json'),reverse=True)
 if history():
@@ -163,7 +174,7 @@ def receive(s):
 
 def state():
     with lock:
-        return dict(monitor=3,ram=ram(),current=current.copy(),busy=busy,cloud=bool(shutil.which('colab')),torch=importlib.util.find_spec('torch') is not None,
+        return dict(monitor=4,ram=ram(),current=current.copy(),busy=busy,cloud=bool(shutil.which('colab')),torch=importlib.util.find_spec('torch') is not None,
           models=[dict(name='piloto' if p==pilot else p.stem,bytes=p.stat().st_size,**header(p)) for p in [pilot,*sorted(models.glob('*.hj5'),reverse=True)]],
           datasets=[dict(name=p.parent.name,**json.loads(p.read_text())) for p in sorted(sets.glob('*/meta.json'))],
           runs=[p.parent.name for p in history()[:100]])
@@ -206,7 +217,8 @@ def local(folder,cfg):
             if pause:break
     finally:r.close()
 def cli(*args,interactive=False):
-    p=subprocess.run(['colab',*args],stdout=None if interactive else subprocess.PIPE,text=True,timeout=900)
+    if args[0]=='drivemount':return account.mount(args[-1])
+    p=subprocess.run(['colab',*args],stdin=subprocess.DEVNULL,capture_output=True,text=True,timeout=900)
     check(not p.returncode,'Falha no Colab em '+args[0]+'. Confira a conta e a sessão no terminal.')
     return p.stdout or ''
 def listen(cmd,folder):
@@ -223,14 +235,14 @@ def listen(cmd,folder):
 def link_active(gpu):
     update(phase='Buscando '+gpu+' ativa na conta do Colab')
     alias=current.get('alias') or 'hj'+secrets.token_hex(5)
-    proc=subprocess.run([sys.executable,str(base/'active_gpu.py'),alias,gpu,current.get('fingerprint','')],
-                        stdout=subprocess.PIPE,text=True,timeout=90)
-    errors={2:'Nenhuma '+gpu+' ativa nesta conta. Confira Conectar e o Termux.',
+    proc=subprocess.run([sys.executable,str(base/'active_gpu.py'),alias,gpu,current.get('fingerprint',''),current['id']],
+                        stdin=subprocess.DEVNULL,capture_output=True,text=True,timeout=90)
+    errors={2:'Nenhuma '+gpu+' ativa nesta conta. Confira a conta no painel.',
             3:'Mais de uma '+gpu+' ativa. Não foi possível escolher com segurança.',
             4:'A sessão não está acessível pela CLI.',
             5:'A sessão mudou. Verifique a máquina antes de continuar.',
-            6:'A CLI já está executando outra tarefa nessa GPU.'}
-    check(proc.returncode==0,errors.get(proc.returncode,'Falha ao consultar sessões. Toque em Conectar e confira o Termux.'))
+            6:'GPU marcada como ocupada. Confira a sessão antes de retomar.'}
+    check(proc.returncode==0,errors.get(proc.returncode,'Falha ao consultar sessões. Confira a conta no painel.'))
     result=json.loads(next(line[11:] for line in proc.stdout.splitlines() if line.startswith('HJ_SESSION ')))
     update(session=result['session'],alias=alias,fingerprint=result['fingerprint'],reserved=True,linked=True)
     return result['session']
@@ -256,7 +268,7 @@ def full(folder,cfg):
         cli('new','-s',session,'--gpu',cfg['gpu'],interactive=True)
         update(reserved=True)
     if cfg['drive']:
-        update(phase='Autorize o Drive no terminal')
+        update(phase='Verificando acesso ao Drive')
         cli('drivemount','-s',session,interactive=True)
     update(phase='Enviando código ao Colab' if cfg.get('pt550') else 'Enviando dados ao Colab')
     with zipfile.ZipFile(folder/'send.zip','w',zipfile.ZIP_DEFLATED) as z:
@@ -311,7 +323,7 @@ def work(op):
             update(reserved=False,linked=False,phase='Concluído. A GPU continua ativa no Colab.')
         elif complete and current.get('reserved'):
             cli('stop','-s',current['session']);update(reserved=False)
-    except Exception as e:update(phase='Verifique a execução',error=str(e)[:300])
+    except Exception as e:update(phase='Verifique a execução',error=clean_error(str(e)))
     finally:
         with lock:busy=False
 def action(a):

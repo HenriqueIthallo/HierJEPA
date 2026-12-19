@@ -38,8 +38,11 @@ class Tests(unittest.TestCase):
         self.rows[:]=[self.gpu('b')]
         self.assertEqual(resolve(self.state,'alias','A100',info['fingerprint'])[0],5)
     def test_resume_failed_new(self):
-        os.environ['HJ5_DATA']=str(self.home)
-        import engine as e
+        with patch.dict(os.environ,HJ5_DATA=str(self.home)):
+            import engine as e
+        paths=patch.multiple(e,jobs=self.home/'runs',models=self.home/'models',current={})
+        paths.start();self.addCleanup(paths.stop)
+        e.jobs.mkdir(exist_ok=True);e.models.mkdir(exist_ok=True)
         folder=e.jobs/'sample'
         folder.mkdir()
         e.current=dict(id='sample',step=0,saved=0,session='unused',points=[],error='Falha no Colab em new.',

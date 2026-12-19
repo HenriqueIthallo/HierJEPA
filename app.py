@@ -69,7 +69,12 @@ class Handler(BaseHTTPRequestHandler):
             if op=='analysis':return self.send(analysis5.action(a))
             if op=='colab-url':return self.send(colab_url())
             if op=='state':return self.send(state())
+            if op=='account':
+                return self.send(account.request(a.get('action','status'),a.get('code',''),state()['busy']))
             if op=='run':
+                if a['op'] in ('resume','start','attach','pull'):
+                    mode=a.get('mode') if a['op']=='start' else state()['current'].get('cfg',{}).get('mode')
+                    if mode=='cloud':check(account.snapshot()['status']=='ready','Entre pelo cartão Google Colab.')
                 if a['op'] in ('resume','start','attach'):check(not analysis5.running,'Aguarde a análise')
                 action(a)
             elif op=='download':
@@ -90,7 +95,7 @@ class Handler(BaseHTTPRequestHandler):
                     check(not state()['busy'] and a['name']!='piloto','Modelo protegido ou treino em andamento')
                     check(not any((not (r:=json.loads(p.read_text())).get('finished') and r['cfg']['model']==a['name']) for p in history()),'Modelo usado em execução incompleta')
                     model(a['name']).unlink()
-            elif op=='connect':cli('sessions',interactive=True)
+
             else:raise ValueError('Ação inválida')
             self.send({})
         except (ConnectionError,BrokenPipeError):pass
@@ -104,7 +109,7 @@ if __name__=='__main__':
         target=models/('externo-'+hashlib.sha256(src.read_bytes()).hexdigest()[:10]+'.hj5')
         if not target.exists():shutil.copyfile(src,target)
     http=ThreadingHTTPServer(('127.0.0.1',8775),Handler)
-    print('HierJEPA 5.2 beta 3 • http://'+url,flush=True)
+    print('HierJEPA 5.2 beta 4 • http://'+url,flush=True)
     try:http.serve_forever()
     except KeyboardInterrupt:print('Painel encerrado.')
     finally:http.server_close()

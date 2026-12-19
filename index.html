@@ -4,13 +4,17 @@
 
 #circuit{margin:16px 0}.branches{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}.node51{width:auto;flex:1 1 40%;padding:11px 3px;font-size:13px;border:1px solid #416070}.node51[aria-pressed=true]{outline:2px solid white;outline-offset:1px}.wire{height:14px;width:2px;background:#6c8a99;margin:auto}#summary51 table{width:100%;font-size:12px;border-collapse:collapse;margin:13px 0;text-align:right;font-variant-numeric:tabular-nums}#summary51 td,#summary51 th{border-bottom:1px solid var(--line);padding:10px 2px}#summary51 :is(td,th):first-child{text-align:left;width:35%}#summary51 th{color:#adbfce}#summary51 td:nth-child(2){color:var(--mint)}#probeTag{overflow-wrap:anywhere}#results{scroll-margin-top:8px}@media(max-width:365px){nav button{font-size:11px}}
 #live .row{flex-wrap:wrap}#live .row button{flex:1 1 110px}#live button{margin-top:6px}#live progress{display:block;height:9px;margin:13px 0 9px}#warning:empty,#issue:empty,#hint53:empty{display:none}#warning,#hint53{font-size:13px;margin:10px 0}#signal,#elapsed{font-variant-numeric:tabular-nums}#summary53,#extra{display:grid;grid-template-columns:auto minmax(0,1fr);gap:7px 12px;font-size:14px;margin:12px 0 0}#summary53:empty{display:none}dt{color:var(--dim)}dd{margin:0;text-align:right;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}#journal h2{margin:0}#journal label{white-space:nowrap}#journal input{margin:0 3px 0 0}#journal select{width:auto;max-width:66%;padding:9px}#logs{border-radius:12px;padding:1px 12px;max-height:215px;background:#0a141d;overflow:auto;overflow-anchor:none;font:13px/1.65 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere;color:#dbe8f2}#logs div{padding:8px 0;border-bottom:1px solid #20313e}#logs div:last-child{border:0}#logs time{color:#90aabc;margin-right:9px}#logs .save{color:#cabaff}#export53{margin-top:8px;border:0;background:transparent;color:#add0de;font-size:14px}#stats{margin-bottom:10px}#stats b{font-variant-numeric:tabular-nums;letter-spacing:-.4px}#chart{height:175px;display:block;margin:12px 0 0}#plot small{display:block}#checkpoint{margin-bottom:10px}#live #openColab{color:#82dcfc;border-color:#28657a;background:#122b39}#issue{margin-top:8px}#extra dt{max-width:42vw}#trainTitle{line-height:1.25}#signal.late{color:#ffca8c}#count{font-variant-numeric:tabular-nums}#summary53{border-top:1px solid #2b3e4b;padding-top:12px}#warning{color:#c1d1de}
+header{height:62px}#account{padding:13px 15px}#account .row b{font-size:15px}#account small{display:block;margin-top:2px}#account a{display:block;text-decoration:none;border-radius:12px;padding:12px;text-align:center;font-weight:650}#account button{width:auto;min-height:40px}#account #submitCode{width:100%}#consent{margin-top:14px}#account input{font-size:16px}#account .go{padding:10px 15px}#live #issue:not(:empty){background:#37282a;padding:10px 12px;border-radius:10px;color:#ffd1be;font-size:14px;margin:10px 0}#sessionTools,#config>details,#previous>details{border-top:1px solid var(--line);margin-top:10px;padding-top:5px}#config>details,#previous>details{border:0;padding:0;margin:0}#sessionTools button{font-size:14px}#sessionTools summary{font-size:14px}#live .row button{flex-basis:100%}#live #resume,#live #attach{background:var(--mint);color:#062923}#live #signal:empty{display:none}#config summary,#previous summary{font-size:16px}#account #cancelAuth{width:100%;margin-top:7px;background:none;border:0;color:var(--dim)}#detailsBox summary{padding:3px 0;font-size:14px}#logs{max-height:155px}#train h1{font-size:25px}#live .del:empty{display:none}
 </style>
-<main><header><b><svg width="35" height="35" viewBox="0 0 36 36"><rect width="36" height="36" rx="10" fill="#7ce9c5"/><g fill="none" stroke="#13362d" stroke-width="2" transform="rotate(-32 18 18)"><ellipse cx="18" cy="14" rx="12" ry="5"/><ellipse cx="18" cy="18" rx="12" ry="5"/><ellipse cx="18" cy="22" rx="12" ry="5"/></g></svg>HierJEPA</b><span class="badge">5.2 • beta 3</span></header>
+<main><header><b><svg width="35" height="35" viewBox="0 0 36 36"><rect width="36" height="36" rx="10" fill="#7ce9c5"/><g fill="none" stroke="#13362d" stroke-width="2" transform="rotate(-32 18 18)"><ellipse cx="18" cy="14" rx="12" ry="5"/><ellipse cx="18" cy="18" rx="12" ry="5"/><ellipse cx="18" cy="22" rx="12" ry="5"/></g></svg>HierJEPA</b><span class="badge">5.2 • beta 4</span></header>
 <section id="train"><h1>Treinamento</h1>
-<article id="live" hidden><div class="row"><small id="tag" class="mint"></small><small id="pct"></small></div><h2 id="trainTitle" aria-live="polite"></h2><span id="count"></span><progress id="bar" max="100"></progress><div id="issue" class="del"></div><div class="row"><button id="pause" onclick="op('pause')">Pausar</button><button id="resume" onclick="op('resume')">Retomar</button><button id="openColab" hidden>Abrir no Colab</button><button id="pull" onclick="op('pull')">Recuperar</button><button id="stop" onclick="if(confirm('Encerrar a GPU? Arquivos fora do Drive podem ser perdidos.'))op('stop')">Encerrar GPU</button></div><button id="attach" hidden>Usar GPU ativa</button><button id="detach" hidden>Desvincular</button><p id="warning"></p>
-<div class="row"><small id="signal"></small><small id="elapsed"></small></div>
+<article id="account" hidden>
+<div class="row"><div><b>Google Colab</b><small id="status54" aria-live="polite">Verificando conta…</small></div><button class="tiny go" id="connect">Entrar</button></div>
+<div id="consent" hidden><a class="go" id="google" target="_blank" rel="noopener noreferrer">Abrir Google</a><label id="codeLabel">Cole o código que o Google mostrar<input id="authCode" type="password" autocomplete="off" autocapitalize="off" spellcheck="false"></label><button id="submitCode">Concluir login</button><button id="cancelAuth">Cancelar</button></div></article>
+<article id="live" hidden><div class="row"><small id="tag" class="mint"></small><small id="pct"></small></div><h2 id="trainTitle" aria-live="polite"></h2><span id="count"></span><progress id="bar" max="100"></progress><div id="issue" class="del"></div><div class="row"><button id="pause" onclick="op('pause')">Pausar</button><button id="resume" onclick="op('resume')">Retomar</button><button id="attach" hidden>Usar GPU ativa</button></div><button id="openColab" hidden>Abrir no Colab</button><details id="sessionTools"><summary>Gerenciar sessão</summary><button id="pull" onclick="op('pull')">Recuperar</button><button id="stop" onclick="if(confirm('Encerrar a GPU? Arquivos fora do Drive podem ser perdidos.'))op('stop')">Encerrar GPU</button><button id="detach" hidden>Desvincular</button><p id="warning"></p>
+<div id="summary53"></div></details><div class="row"><small id="signal"></small><small id="elapsed"></small></div>
 <p id="hint53"></p>
-<div id="summary53"></div>
+
 <button id="ck">Baixar estado de treino</button>
 </article>
 <article id="journal" hidden>
@@ -28,8 +32,8 @@
 <article id="plot" hidden><h2>Histórico por passo</h2>
 <select id="metric" aria-label="Métrica do gráfico" onchange="paint()"><option value="ce">Erro de texto (CE)</option><option value="val">Validação</option><option value="speed">Tokens por segundo</option><option value="jepa">JEPA</option><option value="loss">Perda total</option><option value="grad">Gradiente</option><option value="lr">Taxa de aprendizado</option><option value="util">Uso da GPU (%)</option><option value="gpu">Pico de GPU em MiB</option><option value="vram">Memória de GPU em MiB</option><option value="rss">RAM do processo em MiB</option></select>
 <canvas id="chart"></canvas><small id="scale"></small></article>
-<article id="config"><h2>Nova execução</h2><label>Motor<select id="mode" onchange="change()"><option value="light">Neste celular · ajuste leve</option><option value="cpu">Neste celular · rede inteira</option><option value="cloud">Google Colab · GPU</option></select></label>
-<p id="hint"></p><div id="cloud" hidden><div class="row"><select id="gpu"><option>T4</option><option>L4</option><option>A100</option></select><button id="connect">Conectar</button></div><label><input type="checkbox" id="useActive"> Usar a GPU já ativa no Colab</label><label><input type="checkbox" id="drive" checked> Salvar no Google Drive</label>
+<article id="config"><details id="setup"><summary>Nova execução</summary><label>Motor<select id="mode" onchange="change()"><option value="light">Neste celular · ajuste leve</option><option value="cpu">Neste celular · rede inteira</option><option value="cloud">Google Colab · GPU</option></select></label>
+<p id="hint"></p><div id="cloud" hidden><div class="row"><select id="gpu"><option>T4</option><option>L4</option><option>A100</option></select></div><label><input type="checkbox" id="useActive"> Usar a GPU já ativa no Colab</label><label><input type="checkbox" id="drive" checked> Salvar no Google Drive</label>
 <label><input type="checkbox" id="pt550" onchange="preset()"> Usar HierJEPA-PT550.zip do Drive</label>
 <p id="packInfo" hidden>Coloque o ZIP sem extrair na raiz de Meu Drive. 400 mil textos, 100 mil diálogos e 50 mil problemas. A meta em passos será calculada após a preparação. A primeira leitura pode demorar.</p></div>
 <label id="baseModel">Modelo base<select id="sourceModel"></select></label>
@@ -39,8 +43,8 @@
 <label id="rate">Taxa do ajuste<input id="lr" type="number" value="0.15" step=".01"></label>
 <div id="arch" hidden><label>Parâmetros<select id="size"><option value="mini">168 mil</option><option>50M</option></select></label><label>Ciclos máximos<select id="loops"><option>4</option><option>3</option><option>2</option><option>1</option></select></label>
 <label><input type="checkbox" id="memory" checked> Memória seletiva</label><label><input type="checkbox" id="predict" checked> Previsão JEPA em 16 e 128 tokens</label><label><input type="checkbox" id="reg" checked> Regularização de variância</label></div><small>O limite experimental é 131.072 tokens. Comece com uma janela pequena.</small></details>
-<button class="go" id="start">Iniciar treino</button></article>
-<article id="previous" hidden><h2>Execuções salvas</h2><p>Carregue um treino para acompanhar os resultados ou retomar a partir do último ponto salvo.</p><select id="runs"></select><button style="margin-top:10px" onclick="op('select',{id:$('runs').value})">Carregar execução</button></article></section>
+<button class="go" id="start">Iniciar treino</button></details></article>
+<article id="previous" hidden><details><summary>Execuções salvas</summary><p>Carregue um treino para acompanhar os resultados ou retomar a partir do último ponto salvo.</p><select id="runs"></select><button style="margin-top:10px" onclick="op('select',{id:$('runs').value})">Carregar execução</button></details></article></section>
 <section id="chat" hidden><div class="row"><h1>Conversar</h1><button class="tiny" id="clear">Limpar</button></div>
 <select id="active" onchange="conversation()"></select><p id="chatInfo"></p><div id="messages"></div><article><textarea id="q" rows="3" placeholder="Digite sua mensagem"></textarea><div class="row"><label>Limite de saída<select id="limit"><option>64</option><option>128</option><option>256</option><option>512</option></select></label><button style="width:55%" class="go" id="send">Enviar ↑</button></div><small id="speed"></small></article></section>
 <section id="library" hidden><h1>Modelos</h1><article><h2>Importar modelo</h2><p>Importe .hj5 ou .hj4 de até 200 MiB. Modelos da V4 ficam disponíveis para conversar e exportar.</p><input type="file" id="file" accept=".hj5,.hj4"><label>Nome<input id="modelName"></label><button class="go" onclick="upload('file','modelName','upload')">Importar</button></article><article id="cards"></article></section>
@@ -105,8 +109,8 @@ function change(){
  let pack=g&&$('pt550').checked
  $('drive').disabled=pack;$('epochLabel').hidden=$('packInfo').hidden=!pack;$('stepLabel').hidden=$('selectData').hidden=$('dataInfo').hidden=pack
  $('arch').hidden=l;$('baseModel').hidden=$('rate').hidden=!l;$('cloud').hidden=!g
- $('hint').textContent=l?'Treina uma camada de saída em cima do modelo escolhido. Os pesos originais ficam preservados.':g?(s.cloud?'Conecte pelo terminal. O treino envia o dataset ao Colab e pode gastar créditos.':'Encerre com Ctrl+C e execute hierjepa5 colab no Termux.'):s.torch?'Treino completo do zero. Comece com 168 mil parâmetros.':'Encerre com Ctrl+C e execute hierjepa5 cpu no Termux para instalar o PyTorch no Linux.'
- $('probeStart').disabled=!!diagnostic?.running||s.busy;$('connect').disabled=!s.cloud;$('start').disabled=s.busy||!!s.current.reserved||(g&&!s.cloud)||(mode==='cpu'&&!s.torch)
+ $('hint').textContent=l?'Treina uma camada de saída em cima do modelo escolhido. Os pesos originais ficam preservados.':g?(s.cloud?'A GPU usa unidades do Colab.':'Encerre com Ctrl+C e execute hierjepa5 colab no Termux.'):s.torch?'Treino completo do zero. Comece com 168 mil parâmetros.':'Encerre com Ctrl+C e execute hierjepa5 cpu no Termux para instalar o PyTorch no Linux.'
+ $('probeStart').disabled=!!diagnostic?.running||s.busy;$('start').disabled=s.busy||!!s.current.reserved||(g&&!s.cloud)||(mode==='cpu'&&!s.torch)
 }
 async function refresh(){
  s=await post('state')
@@ -117,6 +121,9 @@ async function refresh(){
  options('runs',s.runs);$('previous').hidden=!s.runs.length
  $('cards').innerHTML='<h2>Disponíveis neste aparelho</h2>'+s.models.map(m=>'<div class="entry"><b>'+m.name+'</b><br><small>'+fmt(m.params)+' parâmetros · '+fmt(m.bytes/1048576)+' MiB · '+(m.old?'V4 FP32 · 8K': 'V5 INT4')+(m.adapter?' + ajuste':'')+(m.old?'':'<br>'+m.loops+' ciclos · Memória '+(m.mem?'ativa':'inativa')+' · JEPA '+(m.pred?'ativo':'inativo'))+'</small><div class="row"><button onclick="useModel(this)" data-id="'+m.name+'">Usar</button><button data-id="'+m.name+'" onclick="download5(this.dataset.id)">Exportar</button>'+(m.name==='piloto'?'':'<button class="del tiny" data-id="'+m.name+'" onclick="remove5(this.dataset.id)">Excluir</button>')+'</div></div>').join('')
  $('list').innerHTML='<h2>Conjuntos locais</h2>'+s.datasets.map(d=>'<div class="entry"><b>'+d.name+'</b><br>'+fmt(d.total-d.dev)+' para treino · '+fmt(d.dev)+' para validação</div>').join('')
+ if(!setupDone){$('setup').open=!s.current.id;setupDone=true}
+ $('account').hidden=!s.cloud
+ if(s.cloud&&s.monitor===4)await auth54(!authStarted&&!s.busy?'check':'status')
  let c=s.current;$('live').hidden=!c.id;for(const id of ['journal','plot','performance'])if(!c.id)$(id).hidden=true
  if(!c.id)return
  $('tag').textContent=({cpu:'CPU',cloud:'COLAB',light:'AJUSTE LOCAL'})[c.cfg.mode]+' · '+c.cfg.dataset+(c.category?' · '+c.category:'')
@@ -130,6 +137,11 @@ async function refresh(){
  if(c.linked)$('stop').hidden=true
  $('warning').textContent=c.linked?'GPU vinculada. Encerre pelo Colab quando terminar para evitar cobrança.':c.reserved?'GPU reservada. Pausar mantém a cobrança. Sessão '+c.session:''
  render53(c)
+ if(c.cfg.mode==='cloud'&&authState!=='ready'&&!s.busy)for(let k of ['resume','attach','pull'])$(k).disabled=true
+ else for(let k of ['resume','attach','pull'])$(k).disabled=false
+ if(c.error){$('signal').textContent='';$('trainTitle').textContent=c.saved?'Salvo no passo '+br(c.saved):'Atenção'}
+ if(!s.busy&&c.saved&&!c.finished)$('resume').textContent='Retomar treino'
+
  $('ck').hidden=c.cfg.mode!=='cpu'||!c.saved
 }
 const numeric=Number.isFinite
@@ -238,9 +250,34 @@ $('start').onclick=async()=>{
  if(a.use_active&&!agree(a.gpu))return
  if(a.mode==='cloud'&&!a.use_active&&!confirm((a.pt550?'Ler PT550 do Drive':'Enviar '+a.dataset)+' e reservar '+a.gpu+'? Pode consumir créditos.'))return
  if(a.mode==='cpu'&&a.size==='50M'&&!confirm('O treino de 50M exige bastante RAM. Continuar?'))return
- a.confirmed=a.mode==='cloud';await op('start',a);scrollTo(0,0)
+ a.confirmed=a.mode==='cloud';await op('start',a);$('setup').open=false;scrollTo(0,0)
 }
-$('connect').onclick=async()=>{toast('Confira o login no Termux');await post('connect');toast('Conectado')}
+let authState='unknown',authStarted=false,setupDone=false
+async function auth54(action='status',code=''){
+ authStarted=true
+ const r=await post('account',{action,code}),state=r.status
+ const ready=state==='ready',drive=state==='drive',prompt=drive||state==='code'
+ if(state!==authState)$('authCode').value=''
+ $('status54').textContent=({checking:'Verificando…',out:'Entre para usar a GPU',code:'Autorize no Google',drive:'Autorize o Drive nesta máquina',ready:'Conta conectada',failed:'Falha de conexão. Tente novamente.',storage:'Não foi possível salvar a conta.',cancelled:'Login cancelado'})[state]||'Entre com o Google'
+ $('status54').className=ready?'mint':''
+ $('consent').hidden=!prompt
+ $('connect').hidden=prompt||state==='checking'
+ $('connect').disabled=!!s?.busy
+ $('connect').textContent=ready?'Sair':'Entrar'
+ $('connect').className=ready?'tiny':'tiny go'
+ $('codeLabel').hidden=drive
+ $('submitCode').textContent=drive?'Já autorizei o Drive':'Concluir login'
+ if(prompt){
+  $('google').href=r.url
+  $('google').textContent=drive?'Autorizar Drive':'Continuar com Google'
+  if(state!==authState){tab('train',document.querySelector('nav button'));$('account').scrollIntoView({block:'center'})}
+ }else $('google').removeAttribute('href')
+ authState=state
+}
+$('connect').onclick=async()=>{if(authState==='ready'&&!confirm('Sair da conta neste aparelho? Isso mantém a GPU ligada.'))return;await auth54(authState==='ready'?'logout':'login');await poll()}
+$('cancelAuth').onclick=()=>auth54('cancel')
+$('submitCode').onclick=async()=>{let c=$('authCode').value;$('authCode').value='';await auth54('submit',c);await poll()}
+
 async function upload(id,n,path){
  let f=$(id).files[0]||(id==='source'&&$('paste').value?new Blob([$('paste').value]):null)
  if(!f)return toast('Selecione o arquivo ou cole o texto')
@@ -332,6 +369,6 @@ function exportProbe(){
  a.download='analise-'+diagnostic.opts.model+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
 }
 probeHint()
-async function poll(){try{await refresh()}catch(e){toast(e.message)}finally{clearTimeout(pollTimer);pollTimer=setTimeout(poll,s?.busy?1000:10000)}}
+async function poll(){try{await refresh()}catch(e){toast(e.message)}finally{clearTimeout(pollTimer);pollTimer=setTimeout(poll,s?.busy||authState==="checking"?1000:7000)}}
 poll()
 </script></html>
