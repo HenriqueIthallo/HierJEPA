@@ -40,7 +40,8 @@ launcher=$(mktemp "$bin/.hj5.XXXXXXXX")
   cat <<'CLI'
 case "${1:-}" in
   cpu|colab) exec bash "$release/proot.sh" "$1" ;;
-  atualizar) exec bash "$release/install.sh" ;;
+  version|--version) echo "HierJEPA 5.1 beta 1"; exit 0 ;;
+  atualizar|update) exec bash "$release/install.sh" ;;
   teste) cd "$release"; exec python bench.py piloto/modelo.hj5 ;;
   terminal) shift; exec python "$release/mobile.py" "$@" ;;
 esac

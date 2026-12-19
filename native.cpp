@@ -48,12 +48,14 @@ static void soft(float* x){
 }
 struct Model {
  int d,n,mem,pred,loops,pos=0;
+ V scales; bool bypass=false;
  V adapter,feature;std::vector<Matrix>w;std::vector<V>prev,state;
  Model(const char*path){
   std::ifstream f(path,std::ios::binary);
   uint32_t p[6]={};f.read((char*)p,24);
   d=p[1];n=p[2];mem=p[3];pred=p[4];loops=p[5];
   if(!f||p[0]!=0x31354a48||d<16||d>1024||d%16||n<1||n>12||p[3]>1||p[4]>1||loops<1||loops>4)throw std::runtime_error("header");
+  scales.assign(2*n+2+loops,1.f);
   w.emplace_back(f,1024,d);
   for(int l=0;l<n;l++){
    w.emplace_back(f,4*d,d);w.emplace_back(f,d,d);
@@ -82,7 +84,7 @@ struct Model {
    for(int i=0;i<d;i++)z[3*d+i]=sig(z[3*d+i]);
    for(int i=0;i<d;i+=16){
     float *q=&z[i],*k=q+d,*val=k+d,*g=val+d;
-    if(!mem){for(int j=0;j<16;j++)v[i+j]=val[j]*g[j];continue;}
+    if(!mem||bypass){for(int j=0;j<16;j++)v[i+j]=val[j]*g[j];continue;}
     soft(q);soft(k);
     float sum[17]={};
     for(int j=0;j<16;j++){
@@ -93,20 +95,20 @@ struct Model {
     }
     for(int j=0;j<16;j++)v[i+j]=g[j]*sum[j]/std::max(1e-6f,sum[16]);
    }
-   a=w[r++](v);for(int i=0;i<d;i++)h[i]+=.5f*a[i];
+   a=w[r++](v);for(int i=0;i<d;i++)h[i]+=.5f*scales[2*l]*a[i];
    a=h;norm(a);a=w[r++](a);
    for(int i=0;i<2*d;i++)a[i]*=sig(a[i])*a[i+2*d];
-   a=w[r++](a);for(int i=0;i<d;i++)h[i]+=.5f*a[i];
+   a=w[r++](a);for(int i=0;i<d;i++)h[i]+=.5f*scales[2*l+1]*a[i];
   }
   if(!result)return 0;
   norm(h);
   if(pred){
    V a=w[r](h),b=w[r+1](h);norm(a);norm(b);
-   for(int i=0;i<d;i++)h[i]+=.15f*(a[i]+b[i]);
+   for(int i=0;i<d;i++)h[i]+=.15f*(scales[2*n]*a[i]+scales[2*n+1]*b[i]);
   }
   for(int l=1;l<=loops;l++){
    V a=h;norm(a);a=w[r+2](a);
-   for(int i=0;i<d;i++)h[i]+=.25f*std::tanh(a[i]);
+   for(int i=0;i<d;i++)h[i]+=.25f*scales[2*n+1+l]*std::tanh(a[i]);
    if(threshold>0||l==loops){
     a=h;norm(a);feature=a;a=w[0](a);
     if(!adapter.empty())for(int i=0;i<1024;i++)for(int j=0;j<d;j++)a[i]+=adapter[i*d+j]*feature[j];
@@ -125,6 +127,13 @@ void close5(Model*m){delete m;}
 }
 
 extern "C" {
+int mask5(Model*m,const float*values,int count,int local){
+ if(!m||!values||count!=(int)m->scales.size())return -1;
+ for(int i=0;i<count;i++)if(!(values[i]>=0 && values[i]<=1))return -1;
+ std::copy_n(values,count,m->scales.begin());
+ m->bypass=local!=0;
+ return 0;
+}
 void reset5(Model*m){
  m->pos=0;
  for(auto&v:m->prev)std::fill(v.begin(),v.end(),0);

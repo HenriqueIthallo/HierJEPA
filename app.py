@@ -1,6 +1,7 @@
 import codecs, urllib.parse
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from engine import *
+import analysis5
 input_model=Path(sys.argv[1]).resolve() if len(sys.argv)>1 else None
 os.chdir(base)
 key=secrets.token_hex(24)
@@ -65,8 +66,11 @@ class Handler(BaseHTTPRequestHandler):
             if op=='dataset':
                 install_set(s,raw);return self.send({})
             a=json.loads(raw)
+            if op=='analysis':return self.send(analysis5.action(a))
             if op=='state':return self.send(state())
-            if op=='run':action(a)
+            if op=='run':
+                if a['op'] in ('resume','start'):check(not analysis5.running,'Aguarde a análise')
+                action(a)
             elif op=='download':
                 if a['kind']=='model':f=model(a['name'])
                 else:
@@ -99,5 +103,5 @@ if __name__=='__main__':
         target=models/('externo-'+hashlib.sha256(src.read_bytes()).hexdigest()[:10]+'.hj5')
         if not target.exists():shutil.copyfile(src,target)
     http=ThreadingHTTPServer(('127.0.0.1',8775),Handler)
-    print('HierJEPA 5.0 beta 2 • http://'+url,flush=True)
+    print('HierJEPA 5.1 beta 1 • http://'+url,flush=True)
     http.serve_forever()

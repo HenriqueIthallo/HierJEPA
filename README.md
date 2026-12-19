@@ -1,4 +1,4 @@
-# HierJEPA 5.0 • beta 2
+# HierJEPA 5.1 • beta 1
 
 No Termux, cole o comando abaixo. A instalação baixa a versão beta-v5, instala dependências, compila o leitor, testa e inicia o painel em http://127.0.0.1:8775. A V4 permanece separada.
 
@@ -7,13 +7,25 @@ pkg install -y curl && curl -fsSL --retry 3 https://raw.githubusercontent.com/He
 ```
 
 - `hierjepa5` abre o painel local. O piloto fornecido só copia dígitos.
-- `hierjepa5 atualizar` instala a versão mais recente desta linha e abre o painel.
+- `hierjepa5 atualizar` ou `hierjepa5 update` instala a versão mais recente desta linha e abre o painel.
 - `hierjepa5 teste` testa o piloto em três distâncias.
 - `hierjepa5 terminal` inicia o modo texto.
 - `hierjepa5 ~/storage/downloads/modelo.hj5` abre seu modelo V5. Autorize o armazenamento com `termux-setup-storage` para ler Downloads.
 - Ctrl+C encerra o servidor.
 
 [Notebook de treino no Colab](https://colab.research.google.com/github/HenriqueIthallo/HierJEPA/blob/beta-v5/HierJEPA-5.ipynb). No modo 50M, substitua SUA_EXECUCAO pelo nome da pasta da V4 se for aproveitar o cache.
+
+## Análise de influência
+
+A partir da versão 5.1, a aba **Análise** executa os testes localmente no leitor HJ51. O último relatório fica em `~/.hierjepa5/data/analysis51.json` e pode ser exportado pelo painel. Um contexto de 100K em CPU pode ser lento. Para uma primeira medida, use o piloto. O arquivo HJ41 continua disponível para conversa, sem instrumentação de análise.
+
+- **Influência por componente** mantém os pesos fixos e zera uma contribuição residual por vez. A via de memória inclui a projeção de saída do bloco. O teste sem recorrência substitui a agregação pelas representações locais. O mapa separa as vias de memória e MLP, os preditores de 16 e 128 tokens e cada ciclo de refinamento. Componentes desativados na arquitetura são omitidos. O brilho usa escala logarítmica relativa à maior divergência observada.
+- **Ablação adversarial** ordena grupos por divergência KL, remove a metade com menor influência individual e pesquisa restaurações conjuntas em escalas 0, 0,25, 0,5, 0,75 e 1. A busca alterna amostras aleatórias e mudanças de uma coordenada com semente 51. O ponto inicial também concorre. Repete a comparação com uma formulação diferente sem ajustar as escalas de novo. Uma divergência pequena sugere testar redundância em mais tarefas. A busca finita não prova que o grupo seja dispensável.
+- **Memória por distância** testa o primeiro token com 1, 3 ou 10 dígitos distintos. O preenchimento consiste em repetições da palavra “texto”. O contexto exibido conta os tokens do prompt incluindo os marcadores. A opção longa acrescenta três distâncias, até cerca de 100 mil tokens.
+- O acerto considera o primeiro token mais provável de todo o vocabulário. P é a média das probabilidades do token correto. CE é a perda média em nats. A divergência KL usa a distribuição completa como referência e é calculada sobre 1.024 tokens possíveis. O leitor executa todos os ciclos, sem saída antecipada. O estado é zerado entre exemplos.
+- O JSON inclui os resultados, a identificação SHA-256 do arquivo e, na busca adversarial, os índices removidos e a máscara mais prejudicial encontrada. Os índices começam em zero e seguem a lista names. A análise não altera os pesos e não consome créditos do Colab.
+
+É uma adaptação experimental em grupos funcionais inspirada em [Adversarial Ablation](https://asher.earth/blog/mechanistic_faithfulness). Não implementa DCP nem garante um circuito mínimo. A tarefa sintética não mede competência em conversas. Para repetir os testes de regressão, compile o leitor como abaixo e execute `python test_analysis.py`.
 
 ## No painel
 
