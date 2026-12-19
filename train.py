@@ -1,6 +1,7 @@
 import argparse, random, hashlib, json, time
 from pathlib import Path
 import numpy as np
+from sequences import Sequences
 from hj5 import Model,tok,torch
 
 TRAIN=['Escreva o dígito {}','Copie {}','Diga só {}','Qual foi o número {}?','A senha é {}. Repita a senha.','Mostre apenas o número {}.','Guarde {} e diga qual era.','Número {}. Repita.']
@@ -31,6 +32,7 @@ def main():
     p.add_argument('--out',type=Path,default=Path('piloto'))
     p.add_argument('--data',type=Path,help='Pasta do cache V4')
     p.add_argument('--size',choices=['mini','50M'],default='mini')
+    p.add_argument('--epochs',type=int,default=0)
     p.add_argument('--steps',type=int,default=400)
     p.add_argument('--save',type=int,default=100)
     p.add_argument('--contexts',default='512,2048,8192')
@@ -61,18 +63,21 @@ def main():
                 if hashlib.file_digest(f,"sha256").hexdigest()!=index[key+"_sha"]:raise ValueError("Cache corrompido")
         data={key:np.memmap(a.data/(key+'.bin'),mode='r',dtype='<i2').reshape(-1,2) for key in ['train','dev']}
         config+=tuple(index[k+'_sha'] for k in data)
-        def batch(key,t,b,rng):
-            arr=data[key]
-            if len(arr)<=t:raise ValueError('Dataset curto. Reduza o contexto ou importe mais exemplos.')
-            for _ in range(100):
-                indices=[rng.randrange(len(arr)-t) for _ in range(b)]
-                z=torch.tensor(np.stack([arr[i:i+t+1] for i in indices]),device=device,dtype=torch.long)
-                if (z[:,1:,1]!=-1).any():return z[:,:-1,0],z[:,1:,1]
-            raise ValueError('Sem alvos válidos')
+        train=Sequences(a.data,'train',data['train'],index)
+        dev=Sequences(a.data,'dev',data['dev'],index)
+        budget=8192 if device=='cuda' else 256
+        config+=('isolated-v1',budget,index.get('train_idx'),index.get('dev_idx'))
+        if a.epochs:
+            if len(ctx)!=1 or a.epochs<1:p.error('Escolha um contexto único para épocas completas')
+            train.schedule(ctx[0],budget,0)
+            a.steps=len(train.batches)*a.epochs
+            print('GOAL',a.steps,flush=True)
+    elif a.epochs:p.error('Épocas exigem --data')
     start=0
     if a.resume:
         state=torch.load(ck,map_location='cpu',weights_only=True)
-        if state['config']!=config:raise ValueError('Configuração incompatível')
+        previous=state['config']
+        if previous!=config and not (a.data and previous==config[:-4]):raise ValueError('Configuração incompatível')
         m.load_state_dict(state['model']);opt.load_state_dict(state['opt'])
         random.setstate(state['rng']);start=state['step'];del state
     elif ck.exists():p.error('Use --resume ou escolha outra pasta')
@@ -82,30 +87,38 @@ def main():
     for i in range(start,a.steps):
         m.train()
         t=ctx[i*len(ctx)//a.steps]
-        x,y=batch('train',t,max(1,(8192 if device=="cuda" else 256)//t),random) if a.data else exercise(32,device,i)
+        if a.data:
+            x,y,processed_now,category=train.batch(t,budget,i,device)
+        else:
+            x,y=exercise(32,device,i);processed_now=x.numel();category='piloto'
         opt.zero_grad(set_to_none=True)
         with precision():loss,ce,j,v=m(x,y,random.Random(i+17).randint(1,a.loops),mem,pred,reg)
         loss.backward()
         torch.nn.utils.clip_grad_norm_(m.parameters(),1.,error_if_nonfinite=True)
         opt.step()
-        processed+=x.numel()
+        processed+=processed_now
         pause=(a.out/'pause').exists() or Path('pause').exists()
         if i==start or (i+1)%10==0 or pause or (i+1)%a.save==0 or i+1==a.steps:
-            metrics=dict(step=i+1,ce=ce.item(),jepa=j.item(),tokens=processed,speed=processed/max(.001,time.monotonic()-begin),ctx=x.size(1),gpu=torch.cuda.max_memory_allocated()/1048576 if device=='cuda' else 0)
+            metrics=dict(step=i+1,category=category,ce=ce.item(),jepa=j.item(),tokens=processed,speed=processed/max(.001,time.monotonic()-begin),ctx=x.size(1),gpu=torch.cuda.max_memory_allocated()/1048576 if device=='cuda' else 0)
             print("METRIC",json.dumps(metrics,allow_nan=False),flush=True)
             (a.out/'latest.json').write_text(json.dumps(metrics))
         if (i+1)%25==0 or i==start:print(i+1,'CE',round(ce.item(),4),'JEPA',round(j.item(),4),'T',x.size(1),'seg',round(time.monotonic()-begin,1),flush=True)
         if pause or (i+1)%a.save==0 or i+1==a.steps:
             tmp=ck.with_suffix('.part')
-            torch.save(dict(config=config,step=i+1,model=m.state_dict(),opt=opt.state_dict(),rng=random.getstate()),tmp)
+            torch.save(dict(config=config,goal=a.steps,step=i+1,model=m.state_dict(),opt=opt.state_dict(),rng=random.getstate()),tmp)
             tmp.replace(ck)
             print("SAVED",i+1,flush=True)
             if a.data:
-                m.eval();rng=random.Random(923)
+                m.eval();totals={};counts={}
                 with torch.no_grad(),precision():
-                    scores=[m(*batch('dev',min(2048,t,len(data['dev'])-1),1,rng),a.loops,mem,pred,reg)[1].item() for _ in range(8)]
-                print('Validação CE média em 8 janelas',sum(scores)/len(scores))
-                print("VAL",sum(scores)/len(scores),flush=True)
+                    for kind,(vx,vy) in dev.validation(min(4096,t),device):
+                        count=int((vy!=-1).sum())
+                        value=m(vx,vy,a.loops,mem,pred,reg)[1].item()
+                        totals[kind]=totals.get(kind,0)+count*value
+                        counts[kind]=counts.get(kind,0)+count
+                details={k:totals[k]/counts[k] for k in counts}
+                print('CATEGORIES',json.dumps(details,allow_nan=False),flush=True)
+                print('VAL',sum(totals.values())/sum(counts.values()),flush=True)
             if pause:break
     m.export(a.out/'modelo.hj5',mem,pred,a.loops)
 if __name__=='__main__':main()

@@ -103,5 +103,5 @@ if __name__=='__main__':
         target=models/('externo-'+hashlib.sha256(src.read_bytes()).hexdigest()[:10]+'.hj5')
         if not target.exists():shutil.copyfile(src,target)
     http=ThreadingHTTPServer(('127.0.0.1',8775),Handler)
-    print('HierJEPA 5.1 beta 1 • http://'+url,flush=True)
+    print('HierJEPA 5.2 beta 1 • http://'+url,flush=True)
     http.serve_forever()

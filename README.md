@@ -1,4 +1,10 @@
-# HierJEPA 5.1 • beta 1
+# HierJEPA 5.2 • beta 1
+
+## Treinar com PT550
+
+Salve HierJEPA-PT550.zip sem extrair na raiz de Meu Drive. O ZIP é fornecido separadamente. No notebook escolha PT550 e GPU ou use o painel do Termux com Colab e marque o ZIP do Drive. Uma época percorre 400 mil trechos da Wikipédia, 100 mil conversas UltraChatBR e 50 mil soluções Orca Math em português. Diálogos e soluções incluem conteúdo sintético e traduções. Os 5.500 exemplos de validação ficam separados. A avaliação rápida amostra até oito registros por categoria no contexto padrão.
+
+O treino completo começa com pesos novos. Cada registro tem memória independente. As categorias alternam em lotes embaralhados. O erro de texto cobre o documento inteiro. Em conversas e matemática, apenas respostas e fins de resposta são alvos da entropia cruzada. A perda auxiliar JEPA também pode usar o contexto. Com 4096 todos os registros do pacote cabem inteiros. A janela máxima e o número de épocas influenciam o custo de GPU.
 
 No Termux, cole o comando abaixo. A instalação baixa a versão beta-v5, instala dependências, compila o leitor, testa e inicia o painel em http://127.0.0.1:8775. A V4 permanece separada.
 
@@ -13,7 +19,7 @@ pkg install -y curl && curl -fsSL --retry 3 https://raw.githubusercontent.com/He
 - `hierjepa5 ~/storage/downloads/modelo.hj5` abre seu modelo V5. Autorize o armazenamento com `termux-setup-storage` para ler Downloads.
 - Ctrl+C encerra o servidor.
 
-[Notebook de treino no Colab](https://colab.research.google.com/github/HenriqueIthallo/HierJEPA/blob/beta-v5/HierJEPA-5.ipynb). No modo 50M, substitua SUA_EXECUCAO pelo nome da pasta da V4 se for aproveitar o cache.
+[Notebook de treino no Colab](https://colab.research.google.com/github/HenriqueIthallo/HierJEPA/blob/beta-v5/HierJEPA-5.ipynb). No modo legado linguagem_50M, substitua SUA_EXECUCAO pelo nome da pasta da V4 se for aproveitar o cache.
 
 ## Análise de influência
 
@@ -45,7 +51,7 @@ Encerre o servidor com Ctrl+C e use um dos comandos abaixo. No primeiro uso, a p
 
 ## Colab e Linux
 
-O notebook contém o código de treino. O modo padrão é um exercício sintético em CPU. Para testar a rede de 50M use um runtime com GPU e selecione o modo de linguagem. O notebook busca o cache da execução anterior se ele foi preservado. Na ausência do cache, coloque train.jsonl e dev.jsonl em Meu Drive/HierJEPA5/dados. Cada linha contém um objeto como um dos seguintes, em UTF-8.
+O notebook contém o código de treino. O modo piloto é um exercício sintético em CPU. Para testar a rede de 50M use um runtime com GPU e selecione o modo de linguagem. O notebook busca o cache da execução anterior se ele foi preservado. Na ausência do cache, coloque train.jsonl e dev.jsonl em Meu Drive/HierJEPA5/dados. Cada linha contém um objeto como um dos seguintes, em UTF-8.
 
 ```json
 {"text":"Texto de treinamento."}

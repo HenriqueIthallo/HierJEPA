@@ -146,7 +146,9 @@ def listen(cmd,folder):
     with subprocess.Popen(cmd,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True) as proc:
         for line in proc.stdout:
             s=line.strip()
+            if s.startswith('GOAL '):update(cfg=dict(current['cfg'],steps=int(s[5:])))
             if s.startswith('METRIC '):point(**json.loads(s[7:]))
+            if s.startswith('CATEGORIES '):update(categories=json.loads(s[11:]))
             if s.startswith('SAVED '):update(saved=int(s[6:]))
             if s.startswith('VAL '):
                 val=float(s[4:])
@@ -176,8 +178,9 @@ def full(folder,cfg):
         cli('drivemount','-s',session,interactive=True)
     update(phase='Enviando dados ao Colab')
     with zipfile.ZipFile(folder/'send.zip','w',zipfile.ZIP_DEFLATED) as z:
-        for f in ['hj5.py','prepare.py','tokens.py','train.py','bpe.json','task.py']:z.write(base/f,f)
-        for f in ('train.jsonl','dev.jsonl'):z.write(ds/f,'dataset/'+f)
+        for f in ['hj5.py','prepare.py','tokens.py','sequences.py','train.py','bpe.json','task.py']:z.write(base/f,f)
+        if not cfg.get('pt550'):
+            for f in ('train.jsonl','dev.jsonl'):z.write(ds/f,'dataset/'+f)
         z.writestr('config.json',json.dumps(dict(cfg,minstep=current.get('saved',0))))
     cli('upload','-s',session,str(folder/'send.zip'),remote+'.zip')
     if (folder/'pause').exists():raise ValueError('Pausa antes do treino. Confira a GPU reservada.')
@@ -200,6 +203,7 @@ def pull(folder):
         tmp.replace(folder/f)
     info=json.loads((folder/'result.json').read_text())
     check(info['sha']==hashlib.sha256((folder/'modelo.hj5').read_bytes()).hexdigest(),'Download incompleto')
+    if info.get('goal'):update(cfg=dict(current['cfg'],steps=info['goal']))
     update(saved=info['step'],step=info['step'])
 def work(op):
     global busy
@@ -213,7 +217,7 @@ def work(op):
         dest=folder/'modelo.hj5'
         header(dest);Reader(dest).close()
         tmp=models/(folder.name+'.tmp');shutil.copyfile(dest,tmp);tmp.replace(tmp.with_suffix('.hj5'))
-        complete=current.get('saved',0)>=cfg['steps']
+        complete=current.get('saved',0)>=current['cfg']['steps']
         update(phase='Concluído' if complete else 'Pausado',finished=complete)
         if complete and current.get('reserved'):
             cli('stop','-s',current['session']);update(reserved=False)
@@ -241,7 +245,13 @@ def action(a):
             check(0<float(cfg['lr'])<=2,'Taxa inválida')
             cfg['lr']=float(cfg['lr'])
             if cfg['mode']=='cloud':check(a.get('confirmed') is True,'Confirme o envio ao Colab')
-            model(cfg['model']);check((sets/name(cfg['dataset'])/'meta.json').is_file(),'Dataset ausente')
+            model(cfg['model'])
+            cfg['pt550']=a.get('pt550') is True
+            if cfg['pt550']:
+                check(cfg['mode']=='cloud' and cfg['drive'] is True,'Selecione Colab com Drive')
+                cfg.update(dataset='PT550',epochs=int(a['epochs']))
+                check(1<=cfg['epochs']<=10,'Épocas inválidas')
+            else:check((sets/name(cfg['dataset'])/'meta.json').is_file(),'Dataset ausente')
             check(cfg['mode']!='cloud' or shutil.which('colab'),'Abra hierjepa5 colab')
             check(cfg['mode']!='cpu' or importlib.util.find_spec('torch'),'Abra hierjepa5 cpu')
             key=time.strftime('v5-%Y%m%d-%H%M%S-')+secrets.token_hex(2)

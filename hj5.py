@@ -80,9 +80,14 @@ class Model(nn.Module):
                 blocks=h[:,:m*w].unflatten(1,(m,w))
                 pred=norm(f(blocks[:,:-1,-1])).float()
                 target=norm(blocks[:,1:].mean(2).detach()).float()
-                aux.append((pred-target).square().mean())
+                valid=(x[:,w-1:m*w:w][:,1:]!=256)
+                errors=(pred-target).square().mean(-1)
+                aux.append((errors*valid).sum()/valid.sum().clamp_min(1))
         jepa=sum(aux,h.new_zeros(()))/max(1,len(aux))
-        variance=F.relu(.5-(h.float().flatten(0,1).var(0,unbiased=False)+1e-4).sqrt()).mean()
+        valid=(x!=256).unsqueeze(-1)
+        count=valid.sum().clamp_min(1)
+        mean=(h.float()*valid).sum((0,1))/count
+        variance=F.relu(.5-(((h.float()-mean).square()*valid).sum((0,1))/count+1e-4).sqrt()).mean()
         def loss(a,b):
             return F.cross_entropy(self.read(a,loops,predict).float().flatten(0,1),b.flatten(),ignore_index=-1,reduction='sum')
         ce=sum(checkpoint(loss,a,b,use_reentrant=False) if self.training and x.size(1)>=4096 else loss(a,b)
