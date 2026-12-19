@@ -2,6 +2,20 @@ import argparse, random, hashlib, json, time
 from pathlib import Path
 import numpy as np
 from sequences import Sequences
+from prepare import stage
+
+def resources(device):
+    result={}
+    try:
+        import os
+        result['rss']=int(Path('/proc/self/statm').read_text().split()[1])*os.sysconf('SC_PAGE_SIZE')/1048576
+    except (OSError,ValueError,IndexError):pass
+    if device=='cuda':
+        free,total=torch.cuda.mem_get_info()
+        result.update(vram=(total-free)/1048576,capacity=total/1048576)
+        try:result['util']=torch.cuda.utilization()
+        except Exception:pass
+    return result
 from hj5 import Model,tok,torch
 
 TRAIN=['Escreva o dígito {}','Copie {}','Diga só {}','Qual foi o número {}?','A senha é {}. Repita a senha.','Mostre apenas o número {}.','Guarde {} e diga qual era.','Número {}. Repita.']
@@ -49,13 +63,16 @@ def main():
     torch.set_num_threads(2)
     random.seed(51); torch.manual_seed(51)
     m=Model(*((736,8) if a.size=='50M' else (64,2))).to(device)
-    print(device,sum(t.numel() for t in m.parameters()),'parâmetros',flush=True)
+    bf16=device=='cuda' and torch.cuda.is_bf16_supported()
+    stage('Rede inicializada',hardware=torch.cuda.get_device_name(0) if device=='cuda' else 'CPU',
+          parameters=sum(t.numel() for t in m.parameters()),precision='BF16' if bf16 else 'FP32')
     opt=torch.optim.AdamW(m.parameters(),lr=.00035 if a.data else .003)
     a.out.mkdir(parents=True,exist_ok=True)
     ck=a.out/'estado.pt'
     mem,pred,reg=not a.no_memory,not a.no_jepa,0 if a.no_reg else .01
     config=(a.size,mem,pred,reg,a.loops,ctx,str(a.data))
     if a.data:
+        stage('Conferindo integridade dos dados')
         index=json.loads((a.data/'index.json').read_text())
         if index['bpe']!=hashlib.sha256(Path(__file__).with_name('bpe.json').read_bytes()).hexdigest():raise ValueError('BPE diferente da V4')
         for key in ("train","dev"):
@@ -69,12 +86,14 @@ def main():
         config+=('isolated-v1',budget,index.get('train_idx'),index.get('dev_idx'))
         if a.epochs:
             if len(ctx)!=1 or a.epochs<1:p.error('Escolha um contexto único para épocas completas')
+            stage('Organizando lotes por tamanho e categoria')
             train.schedule(ctx[0],budget,0)
             a.steps=len(train.batches)*a.epochs
             print('GOAL',a.steps,flush=True)
     elif a.epochs:p.error('Épocas exigem --data')
     start=0
     if a.resume:
+        stage('Restaurando o último checkpoint')
         state=torch.load(ck,map_location='cpu',weights_only=True)
         previous=state['config']
         if previous!=config and not (a.data and previous==config[:-4]):raise ValueError('Configuração incompatível')
@@ -83,7 +102,10 @@ def main():
     elif ck.exists():p.error('Use --resume ou escolha outra pasta')
     def precision():
         return torch.autocast('cuda',dtype=torch.bfloat16,enabled=device=='cuda' and torch.cuda.is_bf16_supported())
+    stage('Aguardando o primeiro lote')
     begin=time.monotonic(); processed=0
+    last=begin;last_tokens=0;hardware={};sampled=None
+    latest_write=0
     for i in range(start,a.steps):
         m.train()
         t=ctx[i*len(ctx)//a.steps]
@@ -94,21 +116,34 @@ def main():
         opt.zero_grad(set_to_none=True)
         with precision():loss,ce,j,v=m(x,y,random.Random(i+17).randint(1,a.loops),mem,pred,reg)
         loss.backward()
-        torch.nn.utils.clip_grad_norm_(m.parameters(),1.,error_if_nonfinite=True)
+        gradient=torch.nn.utils.clip_grad_norm_(m.parameters(),1.,error_if_nonfinite=True)
         opt.step()
         processed+=processed_now
         pause=(a.out/'pause').exists() or Path('pause').exists()
-        if i==start or (i+1)%10==0 or pause or (i+1)%a.save==0 or i+1==a.steps:
-            metrics=dict(step=i+1,category=category,ce=ce.item(),jepa=j.item(),tokens=processed,speed=processed/max(.001,time.monotonic()-begin),ctx=x.size(1),gpu=torch.cuda.max_memory_allocated()/1048576 if device=='cuda' else 0)
+        if i==start or pause or (i+1)%a.save==0 or i+1==a.steps or ((i+1)%5==0 and time.monotonic()-last>=2):
+            ce_now=ce.item()
+            now=time.monotonic()
+            if sampled is None or now-sampled>=10:
+                hardware=resources(device);sampled=now
+            elapsed=max(.001,now-begin)
+            metrics=dict(step=i+1,category=category,ce=ce_now,jepa=j.item(),tokens=processed,
+                         speed=(processed-last_tokens)/max(.001,now-last),average=processed/elapsed,
+                         elapsed=elapsed,eta=(a.steps-i-1)*elapsed/(i+1-start),ctx=x.size(1),batch=x.size(0),
+                         loss=loss.item(),grad=gradient.item(),lr=opt.param_groups[0]['lr'],
+                         gpu=torch.cuda.max_memory_allocated()/1048576 if device=='cuda' else None,**hardware)
             print("METRIC",json.dumps(metrics,allow_nan=False),flush=True)
-            (a.out/'latest.json').write_text(json.dumps(metrics))
-        if (i+1)%25==0 or i==start:print(i+1,'CE',round(ce.item(),4),'JEPA',round(j.item(),4),'T',x.size(1),'seg',round(time.monotonic()-begin,1),flush=True)
+            last_tokens=processed;last=now
+            if not latest_write or now-latest_write>=15 or pause or i+1==a.steps:
+                (a.out/'latest.json').write_text(json.dumps(metrics))
+                latest_write=now
         if pause or (i+1)%a.save==0 or i+1==a.steps:
+            stage('Salvando checkpoint')
             tmp=ck.with_suffix('.part')
             torch.save(dict(config=config,goal=a.steps,step=i+1,model=m.state_dict(),opt=opt.state_dict(),rng=random.getstate()),tmp)
             tmp.replace(ck)
             print("SAVED",i+1,flush=True)
             if a.data:
+                stage('Validando por categoria')
                 m.eval();totals={};counts={}
                 with torch.no_grad(),precision():
                     for kind,(vx,vy) in dev.validation(min(4096,t),device):
@@ -120,5 +155,6 @@ def main():
                 print('CATEGORIES',json.dumps(details,allow_nan=False),flush=True)
                 print('VAL',sum(totals.values())/sum(counts.values()),flush=True)
             if pause:break
+    stage('Exportando modelo INT4')
     m.export(a.out/'modelo.hj5',mem,pred,a.loops)
 if __name__=='__main__':main()

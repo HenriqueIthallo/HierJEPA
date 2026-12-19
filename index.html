@@ -3,11 +3,31 @@
 *{box-sizing:border-box}body{color-scheme:dark;margin:0;background:#0c131a;color:#f0f6fa;font:15px/1.5 system-ui;--mint:#7ce9c5;--line:#273948;--dim:#adbfce}main,nav>div{max-width:700px;margin:auto;padding:0 16px}main{padding-bottom:125px}header,.row,summary{display:flex;align-items:center;justify-content:space-between;gap:10px}header{height:78px}header b{display:flex;align-items:center;font-size:21px;letter-spacing:-.7px}header svg{margin-right:9px}small,p,label,summary{color:var(--dim)}small{font-size:13px}p{margin:8px 0 15px}h1{letter-spacing:-1px;font-size:28px;margin:10px 0 16px}h2{font-size:18px;margin:0 0 10px}article{border:1px solid var(--line);border-radius:19px;background:#131f2a;padding:16px;margin:12px 0;overflow-wrap:anywhere}button,select,input,textarea{font:inherit;color:inherit;min-width:0;width:100%;padding:11px 12px;border:1px solid #344857;border-radius:12px;background:#0b151e;outline-color:var(--mint)}textarea{resize:vertical}button{cursor:pointer;font-weight:650;background:#1c2d3a;line-height:1.4}button:disabled{opacity:.5;cursor:default}.go{color:#092820;background:var(--mint);border:0;padding:14px}label{display:block;font-size:14px;margin:10px 0}label>*{margin-top:5px;font-size:16px}input[type=checkbox]{width:18px;height:18px;vertical-align:middle;accent-color:var(--mint)}summary{cursor:pointer;font-weight:600;padding:8px 0}summary:after{content:'＋'}details[open] summary:after{content:'−'}[hidden]{display:none!important}.mint,.badge{color:var(--mint)}.badge{font:12px monospace;border:1px solid #295849;border-radius:22px;padding:6px 10px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:9px}.grid>*{min-width:0}.stat{background:#0c161e;border-radius:13px;padding:11px}.stat b{display:block;font-size:20px}.tiny{width:auto;padding:7px 10px;font-size:13px}.del{color:#ffa8a2}.entry{border-top:1px solid var(--line);padding:14px 0}.entry .row{margin-top:10px}progress{appearance:none;width:100%;height:8px;margin:12px 0;border:0}progress::-webkit-progress-bar{background:#2b404e;border-radius:9px}progress::-webkit-progress-value{background:var(--mint);border-radius:9px}nav{position:fixed;inset:auto 0 0;background:#101923;border-top:1px solid var(--line);padding:10px 0 calc(10px + env(safe-area-inset-bottom))}nav>div{display:flex;gap:2px;padding:0 7px}nav button{font-size:12px;border:0;background:none;color:var(--dim);padding:9px 0}nav .on{color:var(--mint);background:#153930}nav svg{display:block;margin:0 auto 5px;width:21px;height:21px;stroke:currentColor;stroke-width:1.8;fill:none;stroke-linejoin:round;stroke-linecap:round}#msg{position:fixed;left:5%;right:5%;bottom:95px;max-width:620px;margin:auto;border-radius:12px;padding:12px;background:#e5f4f6;color:#123;font-weight:600;z-index:3;overflow-wrap:anywhere}.bubble{white-space:pre-wrap;overflow-wrap:anywhere;border-radius:16px;background:#192935;max-width:93%;width:fit-content;padding:12px 16px;margin:10px 0}.me{background:#16463c;margin-left:auto}#chart{width:100%;height:135px}pre{font:12px/1.65 monospace;white-space:pre-wrap;max-height:200px;overflow:auto;color:#a7d9ca}code{color:#8fe8cd}#mode{font-weight:600}#file,#source{font-size:13px}#trainTitle{margin:5px 0;font-size:19px}a{color:var(--mint)}
 
 #circuit{margin:16px 0}.branches{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}.node51{width:auto;flex:1 1 40%;padding:11px 3px;font-size:13px;border:1px solid #416070}.node51[aria-pressed=true]{outline:2px solid white;outline-offset:1px}.wire{height:14px;width:2px;background:#6c8a99;margin:auto}#summary51 table{width:100%;font-size:12px;border-collapse:collapse;margin:13px 0;text-align:right;font-variant-numeric:tabular-nums}#summary51 td,#summary51 th{border-bottom:1px solid var(--line);padding:10px 2px}#summary51 :is(td,th):first-child{text-align:left;width:35%}#summary51 th{color:#adbfce}#summary51 td:nth-child(2){color:var(--mint)}#probeTag{overflow-wrap:anywhere}#results{scroll-margin-top:8px}@media(max-width:365px){nav button{font-size:11px}}
+#live .row{flex-wrap:wrap}#live .row button{flex:1 1 110px}#live button{margin-top:6px}#live progress{display:block;height:9px;margin:13px 0 9px}#warning:empty,#issue:empty,#hint53:empty{display:none}#warning,#hint53{font-size:13px;margin:10px 0}#signal,#elapsed{font-variant-numeric:tabular-nums}#summary53,#extra{display:grid;grid-template-columns:auto minmax(0,1fr);gap:7px 12px;font-size:14px;margin:12px 0 0}#summary53:empty{display:none}dt{color:var(--dim)}dd{margin:0;text-align:right;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}#journal h2{margin:0}#journal label{white-space:nowrap}#journal input{margin:0 3px 0 0}#journal select{width:auto;max-width:66%;padding:9px}#logs{border-radius:12px;padding:1px 12px;max-height:215px;background:#0a141d;overflow:auto;overflow-anchor:none;font:13px/1.65 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere;color:#dbe8f2}#logs div{padding:8px 0;border-bottom:1px solid #20313e}#logs div:last-child{border:0}#logs time{color:#90aabc;margin-right:9px}#logs .save{color:#cabaff}#export53{margin-top:8px;border:0;background:transparent;color:#add0de;font-size:14px}#stats{margin-bottom:10px}#stats b{font-variant-numeric:tabular-nums;letter-spacing:-.4px}#chart{height:175px;display:block;margin:12px 0 0}#plot small{display:block}#checkpoint{margin-bottom:10px}#live #openColab{color:#82dcfc;border-color:#28657a;background:#122b39}#issue{margin-top:8px}#extra dt{max-width:42vw}#trainTitle{line-height:1.25}#signal.late{color:#ffca8c}#count{font-variant-numeric:tabular-nums}#summary53{border-top:1px solid #2b3e4b;padding-top:12px}#warning{color:#c1d1de}
 </style>
-<main><header><b><svg width="35" height="35" viewBox="0 0 36 36"><rect width="36" height="36" rx="10" fill="#7ce9c5"/><g fill="none" stroke="#13362d" stroke-width="2" transform="rotate(-32 18 18)"><ellipse cx="18" cy="14" rx="12" ry="5"/><ellipse cx="18" cy="18" rx="12" ry="5"/><ellipse cx="18" cy="22" rx="12" ry="5"/></g></svg>HierJEPA</b><span class="badge">5.2 • beta 2</span></header>
+<main><header><b><svg width="35" height="35" viewBox="0 0 36 36"><rect width="36" height="36" rx="10" fill="#7ce9c5"/><g fill="none" stroke="#13362d" stroke-width="2" transform="rotate(-32 18 18)"><ellipse cx="18" cy="14" rx="12" ry="5"/><ellipse cx="18" cy="18" rx="12" ry="5"/><ellipse cx="18" cy="22" rx="12" ry="5"/></g></svg>HierJEPA</b><span class="badge">5.2 • beta 3</span></header>
 <section id="train"><h1>Treinamento</h1>
-<article id="live" hidden><div class="row"><small id="tag" class="mint"></small><small id="pct"></small></div><h2 id="trainTitle"></h2><span id="count"></span><progress id="bar" max="100"></progress><div id="issue" class="del"></div><div class="row"><button id="pause" onclick="op('pause')">Pausar</button><button id="resume" onclick="op('resume')">Retomar</button><button id="pull" onclick="op('pull')">Recuperar</button><button id="stop" onclick="if(confirm('Encerrar a GPU? Arquivos fora do Drive podem ser perdidos.'))op('stop')">Encerrar GPU</button></div><button id="attach" hidden>Usar GPU ativa</button><button id="detach" hidden>Desvincular</button><p id="warning"></p>
-<div class="grid" id="stats"></div><label>Histórico por passo<select id="metric" onchange="paint()"><option value="ce">Erro de treino</option><option value="val">Validação</option><option value="speed">Tokens por segundo</option><option value="jepa">JEPA</option><option value="gpu">Pico de GPU em MiB</option></select></label><canvas id="chart"></canvas><small id="scale"></small><details><summary>Registro da execução</summary><pre id="logs"></pre><button id="ck">Baixar estado de treino</button></details></article>
+<article id="live" hidden><div class="row"><small id="tag" class="mint"></small><small id="pct"></small></div><h2 id="trainTitle" aria-live="polite"></h2><span id="count"></span><progress id="bar" max="100"></progress><div id="issue" class="del"></div><div class="row"><button id="pause" onclick="op('pause')">Pausar</button><button id="resume" onclick="op('resume')">Retomar</button><button id="openColab" hidden>Abrir no Colab</button><button id="pull" onclick="op('pull')">Recuperar</button><button id="stop" onclick="if(confirm('Encerrar a GPU? Arquivos fora do Drive podem ser perdidos.'))op('stop')">Encerrar GPU</button></div><button id="attach" hidden>Usar GPU ativa</button><button id="detach" hidden>Desvincular</button><p id="warning"></p>
+<div class="row"><small id="signal"></small><small id="elapsed"></small></div>
+<p id="hint53"></p>
+<div id="summary53"></div>
+<button id="ck">Baixar estado de treino</button>
+</article>
+<article id="journal" hidden>
+<div class="row"><h2 id="logtitle">Atividade</h2><button class="tiny" id="copy53">Copiar</button></div>
+<div class="row"><select id="filter53" aria-label="Filtrar eventos"><option value="">Tudo</option><option value="stage">Etapas</option><option value="train">Treino</option><option value="save">Salvos e validações</option><option value="erro">Erros</option></select><label><input type="checkbox" id="follow53" checked> Seguir</label></div>
+<div id="logs" tabindex="0" aria-label="Últimos registros da execução"></div>
+<button id="export53">Salvar registros visíveis em TXT</button>
+</article>
+<article id="performance" hidden><div class="row"><h2>Desempenho</h2><small id="checkpoint" class="mint"></small></div>
+<div class="grid" id="stats"></div>
+<details id="cost"><summary>Estimar unidades do Colab</summary>
+<label>Unidades por hora dessa GPU<input id="tariff" inputmode="decimal" placeholder="Veja em Recursos no Colab"></label><p id="estimate"></p></details>
+<details><summary>Mais métricas</summary><dl id="extra"></dl><p>Tempo restante estimado pela média de passos desde o início desta sessão. Os lotes variam de tamanho.</p></details>
+</article>
+<article id="plot" hidden><h2>Histórico por passo</h2>
+<select id="metric" aria-label="Métrica do gráfico" onchange="paint()"><option value="ce">Erro de texto (CE)</option><option value="val">Validação</option><option value="speed">Tokens por segundo</option><option value="jepa">JEPA</option><option value="loss">Perda total</option><option value="grad">Gradiente</option><option value="lr">Taxa de aprendizado</option><option value="util">Uso da GPU (%)</option><option value="gpu">Pico de GPU em MiB</option><option value="vram">Memória de GPU em MiB</option><option value="rss">RAM do processo em MiB</option></select>
+<canvas id="chart"></canvas><small id="scale"></small></article>
 <article id="config"><h2>Nova execução</h2><label>Motor<select id="mode" onchange="change()"><option value="light">Neste celular · ajuste leve</option><option value="cpu">Neste celular · rede inteira</option><option value="cloud">Google Colab · GPU</option></select></label>
 <p id="hint"></p><div id="cloud" hidden><div class="row"><select id="gpu"><option>T4</option><option>L4</option><option>A100</option></select><button id="connect">Conectar</button></div><label><input type="checkbox" id="useActive"> Usar a GPU já ativa no Colab</label><label><input type="checkbox" id="drive" checked> Salvar no Google Drive</label>
 <label><input type="checkbox" id="pt550" onchange="preset()"> Usar HierJEPA-PT550.zip do Drive</label>
@@ -97,12 +117,10 @@ async function refresh(){
  options('runs',s.runs);$('previous').hidden=!s.runs.length
  $('cards').innerHTML='<h2>Disponíveis neste aparelho</h2>'+s.models.map(m=>'<div class="entry"><b>'+m.name+'</b><br><small>'+fmt(m.params)+' parâmetros · '+fmt(m.bytes/1048576)+' MiB · '+(m.old?'V4 FP32 · 8K': 'V5 INT4')+(m.adapter?' + ajuste':'')+(m.old?'':'<br>'+m.loops+' ciclos · Memória '+(m.mem?'ativa':'inativa')+' · JEPA '+(m.pred?'ativo':'inativo'))+'</small><div class="row"><button onclick="useModel(this)" data-id="'+m.name+'">Usar</button><button data-id="'+m.name+'" onclick="download5(this.dataset.id)">Exportar</button>'+(m.name==='piloto'?'':'<button class="del tiny" data-id="'+m.name+'" onclick="remove5(this.dataset.id)">Excluir</button>')+'</div></div>').join('')
  $('list').innerHTML='<h2>Conjuntos locais</h2>'+s.datasets.map(d=>'<div class="entry"><b>'+d.name+'</b><br>'+fmt(d.total-d.dev)+' para treino · '+fmt(d.dev)+' para validação</div>').join('')
- let c=s.current;$('live').hidden=!c.id
+ let c=s.current;$('live').hidden=!c.id;for(const id of ['journal','plot','performance'])if(!c.id)$(id).hidden=true
  if(!c.id)return
  $('tag').textContent=({cpu:'CPU',cloud:'COLAB',light:'AJUSTE LOCAL'})[c.cfg.mode]+' · '+c.cfg.dataset+(c.category?' · '+c.category:'')
  $('trainTitle').textContent=(s.busy||c.finished||c.phase!=='Treinando no Colab'?c.phase:'Conexão interrompida. Recupere o resultado antes de retomar.');$('issue').textContent=c.error||''
- $('count').textContent=c.cfg.pt550&&c.cfg.steps===1&&!c.step?'Aguardando preparação do PT550':'Passo '+fmt(c.step)+' de '+fmt(c.cfg.steps)+' · Salvo '+fmt(c.saved)
- $('pct').textContent=($('bar').value=c.step/c.cfg.steps*100).toFixed(1)+'%'
  $('pause').hidden=!s.busy;$('resume').hidden=s.busy||!!c.finished
  $('pull').hidden=$('stop').hidden=s.busy||!c.reserved
  $('attach').hidden=s.busy||!s.cloud||c.cfg.mode!=='cloud'||!!c.finished||!!c.reserved||!!c.step||!!c.saved||!!c.use_active
@@ -111,24 +129,103 @@ async function refresh(){
  $('detach').hidden=s.busy||!c.linked
  if(c.linked)$('stop').hidden=true
  $('warning').textContent=c.linked?'GPU vinculada. Encerre pelo Colab quando terminar para evitar cobrança.':c.reserved?'GPU reservada. Pausar mantém a cobrança. Sessão '+c.session:''
- $('stats').innerHTML=[['Erro de treino',c.ce],['Validação',c.val],['Val. texto',c.categories?.texto],['Val. diálogo',c.categories?.conversa],['Val. matemática',c.categories?.matematica],['Tokens/s',Math.round(c.speed||0)],['Tokens nesta sessão',c.tokens],['JEPA',c.jepa],['Pico GPU · MiB',c.gpu||null],['Painel · RAM MiB',s.ram]].filter(x=>x[1]!=null).map(([n,v])=>'<div class="stat"><small>'+n+'</small><b>'+fmt(v)+'</b></div>').join('')
- $('logs').textContent=c.id+'\n'+c.points.slice(-50).reverse().map(p=>'Passo '+p.step+' · CE '+fmt(p.ce)+' · '+fmt(Math.round(p.speed))+' tok/s').join('\n')
- $('ck').hidden=c.cfg.mode!=='cpu'||!c.saved;paint()
+ render53(c)
+ $('ck').hidden=c.cfg.mode!=='cpu'||!c.saved
 }
+const numeric=Number.isFinite
+const br=(v,d=0)=>numeric(v)?v.toLocaleString('pt-BR',{minimumFractionDigits:d,maximumFractionDigits:d}):'—'
+const dur=n=>!numeric(n)?'—':n<60?Math.floor(n)+' s':n<3600?Math.floor(n/60)+' min '+Math.floor(n%60)+' s':Math.floor(n/3600)+' h '+Math.floor(n%3600/60)+' min'
+const time53=stamp=>stamp?new Date(stamp*1000).toLocaleTimeString('pt-BR'):''
+function elem(tag,text,cls=''){const el=document.createElement(tag);el.textContent=text;el.className=cls;return el}
+function pairs(id,rows){$(id).replaceChildren(...rows.filter(([n,v])=>v!=null&&v!=='').flatMap(([n,v])=>[elem('dt',n),elem('dd',numeric(v)?fmt(v):v)]))}
+let seenId='',lastLog='',lines53=[],eta53=null,lastTick=null,observed=null,firstStep=null
+function render53(c){
+ const now=Date.now()/1000,cloud=c.cfg.mode==='cloud',busy=s.busy,legacy=!s.monitor,step=c.step||0
+ if(seenId!==c.id){seenId=c.id;lastLog='';lastTick=null;observed=null;firstStep=null;$('filter53').value='';$('tariff').value='';$('follow53').checked=true}
+ $('live').querySelector('progress').setAttribute('aria-label',c.prep?'Preparação':'Treino')
+ if(legacy)document.querySelector('header .badge').textContent='5.2 · tela β3'
+ const waiting=busy&&cloud&&legacy&&c.phase==='Treinando no Colab'&&!step
+ if(waiting)$('trainTitle').textContent='Aguardando o primeiro passo'
+ if(!busy&&c.error)$('trainTitle').textContent='Verifique a execução'
+ if(legacy&&step&&busy&&lastTick!==step){observed=now;lastTick=step;if(!firstStep)firstStep={step,at:now}}
+ const signal=c.signal||observed,age=signal?Math.max(0,now-signal):null
+ const stale=busy&&age!=null&&age>45
+ $('signal').className=stale?'late':'mint'
+ $('signal').textContent=busy?(age==null?'Aguardando sinal':(legacy?'Último passo há ':'Sinal há ')+dur(age)):c.finished?'Execução finalizada':c.error?'Confira o registro':'Painel em espera'
+ $('elapsed').textContent=busy&&c.started?'Decorrido '+dur(Math.max(0,now-c.started)):''
+ const prep=busy&&c.prep,unknown=c.cfg.pt550&&!c.goalKnown&&c.cfg.steps===1&&!step
+ const fraction=prep&&prep.total?prep.done/prep.total:!prep&&!unknown&&c.cfg.steps&&step?step/c.cfg.steps:null
+ $('bar').hidden=fraction==null
+ if(fraction!=null)$('bar').value=fraction*100
+ $('pct').textContent=fraction==null?'':br(fraction*100,1)+'%'
+ $('count').textContent=prep?(prep.kind?prep.kind+' · ':'')+br(prep.done)+(prep.total?' de '+br(prep.total):'')+' exemplos':unknown?(c.error?'PT550 · sem passos confirmados':'PT550 · meta em cálculo'):'Passo '+br(step)+' de '+br(c.cfg.steps)
+ $('hint53').textContent=stale?'Sem sinal recente. Confira o Termux antes de retomar.':waiting?'O painel anterior não envia contagens da preparação. Confira no Termux se há linhas com train ou dev.':legacy&&busy?'Painel atualizado. As novas medições entram na próxima execução.':c.phase==='Autorize o Drive no terminal'?'Volte ao Termux para autorizar o acesso.':prep&&prep.split_tokens?br(prep.split_tokens)+' tokens lidos nesta partição.':busy&&!step?'O desempenho aparece após o primeiro lote.':''
+ $('openColab').hidden=!(s.monitor&&cloud&&c.reserved)
+ $('pause').disabled=c.phase==='Pausa solicitada'||c.phase==='Recuperando resultado e modelo'
+ $('pause').textContent=c.phase==='Pausa solicitada'?'Pausa solicitada':'Pausar'
+ pairs('summary53',[[cloud?'GPU':'Motor',cloud?c.cfg.gpu:'CPU'],['Sessão',cloud&&c.reserved?c.session:null],['Último passo salvo',c.saved||'Nenhum'],['Destino',cloud?(c.cfg.drive?'Google Drive':'Disco da sessão'):'Celular'],['Execução',c.id]])
+ $('journal').hidden=false
+ $('logtitle').textContent=cloud?'Logs do Colab':'Registro local'
+ drawLogs(c,waiting)
+ $('performance').hidden=$('plot').hidden=!step||!c.points.length
+ if(!step)return
+ $('checkpoint').textContent=c.saved?'Salvo · '+br(c.saved):'Sem checkpoint'
+ const legacyEta=firstStep&&step>firstStep.step?(c.cfg.steps-step)*(observed-firstStep.at)/(step-firstStep.step):null
+ eta53=busy&&!stale&&!prep&&step<c.cfg.steps&&!c.error?(c.eta??legacyEta):null
+ const stats=[['Erro de treino',br(c.ce,3),'mint'],['Validação'+(c.valStep?' · '+br(c.valStep):''),br(c.val,3),'save'],['Tokens/s',br(c.speed,1),''],['Treino restante',eta53==null?'—':eta53>=60&&eta53<3600?'≈ '+Math.round(eta53/60)+' min':'≈ '+dur(eta53),'']]
+ $('stats').replaceChildren(...stats.map(([n,v,k])=>{let d=elem('div','','stat');d.append(elem('small',n),elem('b',v,k));if(k==='save')d.lastChild.style.color='#c6b5ff';return d}))
+ $('cost').hidden=!cloud;estimate53()
+ pairs('extra',[['Dispositivo',c.hardware||c.cfg.gpu&&cloud&&c.cfg.gpu||'CPU'],['Parâmetros',c.parameters],['Categoria',c.category],['Contexto máximo',c.cfg.ctx],['Janela do lote',c.ctx],['Lote',c.batch],['Média da sessão',numeric(c.average)?br(c.average,1)+' tok/s':null],['Tokens na sessão',c.tokens],['Perda total',numeric(c.loss)?br(c.loss,4):null],['JEPA',numeric(c.jepa)?br(c.jepa,4):null],['Gradiente',numeric(c.grad)?br(c.grad,4):null],['Taxa de aprendizado',numeric(c.lr)?c.lr.toExponential(2):null],['Precisão',c.precision],['Otimizador',c.parameters?'AdamW':null],['GPU em uso',numeric(c.util)?br(c.util)+'%':null],['Pico alocado',c.gpu?br(c.gpu)+' MiB':null],['Memória GPU',c.capacity?br(c.vram)+' / '+br(c.capacity)+' MiB':null],['RAM do processo',numeric(c.rss)?br(c.rss)+' MiB':null],['RAM do painel',br(s.ram,1)+' MiB'],...Object.entries(c.categories||{}).map(([k,v])=>['Val. '+k,br(v,3)]),['Pasta da sessão',cloud?'/content/'+c.id:null],['Pasta no Drive',cloud&&c.cfg.drive?'Meu Drive/HierJEPA5/'+c.id:null]])
+ paint()
+}
+function estimate53(){let price=Number($('tariff').value.replace(',','.'));$('estimate').textContent=!numeric(eta53)?'Aguardando estimativa do tempo restante.':price>0&&numeric(price)?'≈ '+br(price*eta53/3600,2)+' unidades restantes se o ritmo e a tarifa se mantiverem.':'Informe as unidades por hora para estimar o gasto restante.'}
+$('tariff').oninput=estimate53
+function drawLogs(c,waiting){
+ let events=c.events?.length?c.events.slice():[{kind:'stage',text:waiting?'Sessão vinculada. Aguardando o primeiro passo.':c.phase},...c.points.map(p=>({at:p.at,kind:'train',text:'Passo '+br(p.step)+' · CE '+br(p.ce,4)+' · '+br(p.speed)+' tok/s'}))]
+ if(!c.events?.length&&c.error)events.push({kind:'erro',text:c.error})
+ const filter=$('filter53').value
+ events=events.filter(e=>!filter||e.kind===filter)
+ let signature=JSON.stringify(events)
+ if(lastLog===signature)return
+ lastLog=signature
+ const box=$('logs'),y=box.scrollTop
+ lines53=events.map(e=>[time53(e.at),e.text].filter(Boolean).join('  '))
+ box.replaceChildren(...events.map(e=>{let row=elem('div',e.text,({train:'mint',erro:'del',save:'save'})[e.kind]||'');if(e.at)row.prepend(elem('time',time53(e.at)));return row}))
+ if(!events.length)box.textContent='Nenhum registro neste filtro.'
+ box.scrollTop=$('follow53').checked?box.scrollHeight:y
+}
+$('filter53').onchange=()=>drawLogs(s.current,$('trainTitle').textContent==='Aguardando o primeiro passo')
+$('follow53').onchange=()=>{if($('follow53').checked)$('logs').scrollTop=$('logs').scrollHeight}
+$('logs').addEventListener('scroll',()=>{let b=$('logs');if(b.scrollTop+b.clientHeight<b.scrollHeight-12)$('follow53').checked=false})
+$('copy53').onclick=async()=>{if(!lines53.length)return toast('Sem registros neste filtro');try{await navigator.clipboard.writeText(lines53.join('\n'));toast('Registros copiados')}catch{toast('Use Salvar registros visíveis em TXT')}}
+$('export53').onclick=()=>{if(!lines53.length)return toast('Sem registros neste filtro');let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([lines53.join('\n')],{type:'text/plain;charset=utf-8'}));a.download=s.current.id+'.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)}
+$('openColab').onclick=async()=>{let w=window.open('about:blank','_blank');if(w)w.opener=null;try{let u=new URL((await post('colab-url')).url);if(u.origin!=='https://colab.research.google.com'||u.pathname!=='/notebooks/empty.ipynb')throw Error('Endereço inesperado');if(w)w.location.replace(u.href);else toast('Permita abrir outra aba para ver o Colab')}catch(e){if(w)w.close();toast(e.message)}}
 function paint(){
- let cv=$('chart'),m=$('metric').value;if(!cv.clientWidth||!s?.current.points)return
- let a=s.current.points.filter(p=>p[m]!=null),v=a.map(p=>p[m]),w=cv.width=cv.clientWidth*2,h=cv.height=270,g=cv.getContext('2d')
- $('scale').textContent=v.length?fmt(Math.min(...v))+' a '+fmt(Math.max(...v))+' · '+v.length+' registros':'Aguardando medições'
- if(!v.length)return
- let lo=Math.min(...v),hi=Math.max(...v);g.strokeStyle='#324856';g.lineWidth=2
- for(let y of [20,130,240]){g.beginPath();g.moveTo(0,y);g.lineTo(w,y);g.stroke()}
- g.strokeStyle=g.fillStyle=m==='val'?'#cbb5fc':'#7ce9c5';g.lineWidth=4;g.beginPath()
- v.forEach((x,i)=>{let px=6+(w-12)*(a[i].step-a[0].step)/Math.max(1,a.at(-1).step-a[0].step),py=hi===lo?130:240-220*(x-lo)/(hi-lo);g.lineTo(px,py);g.fillRect(px-4,py-4,8,8)});g.stroke()
+ const cv=$('chart'),m=$('metric').value;if(!cv.clientWidth||!s?.current.points)return
+ const data=s.current.points,sel=data.filter(p=>numeric(p[m])),val=m==='ce'?data.filter(p=>numeric(p.val)):[]
+ const all=sel.map(p=>p[m]).concat(val.map(p=>p.val))
+ const w=cv.clientWidth,h=cv.clientHeight,ctx=cv.getContext('2d')
+ cv.width=w*2;cv.height=h*2;ctx.scale(2,2)
+ $('scale').textContent=all.length?(m==='ce'?'Verde · treino / Lilás · validação · ':'')+br(sel.length)+' medições':'Sem medições para esta métrica.'
+ if(!all.length)return
+ let lo=Math.min(...all),hi=Math.max(...all),first=data[0].step,end=data.at(-1).step
+ if(hi===lo){let d=Math.abs(lo)*.02||.01;hi+=d;lo-=d}
+ const f=x=>Math.abs(x)<.001&&x!==0?x.toExponential(1):br(x,Math.abs(x)>99?0:3)
+ ctx.font='11px system-ui';ctx.fillStyle='#abc0ce';let l=Math.max(...[hi,lo,(hi+lo)/2].map(n=>ctx.measureText(f(n)).width))+9,r=w-5
+ for(let i=0;i<3;i++){let y=16+i*61;ctx.fillText(f(hi-i*(hi-lo)/2),0,y+4);ctx.setLineDash([4,4]);ctx.strokeStyle='#344958';ctx.beginPath();ctx.moveTo(l,y);ctx.lineTo(r,y);ctx.stroke()}
+ ctx.setLineDash([]);ctx.fillText(br(first),l,162);ctx.textAlign='right';if(first!==end)ctx.fillText(br(end),r,162)
+ function series(rows,key,color,radius){
+  ctx.strokeStyle=ctx.fillStyle=color;ctx.lineWidth=1.7;ctx.beginPath()
+  let xy=rows.map(p=>[l+(r-l)*(end===first ? 0.5 : (p.step-first)/(end-first)),16+122*(hi-p[key])/(hi-lo)])
+  xy.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));if(key!=='val'||m==='val')ctx.stroke()
+  for(const [x,y] of xy){ctx.beginPath();ctx.arc(x,y,radius,0,Math.PI*2);ctx.fill()}
+ }
+ series(sel,m,m==='val'?'#c6b5ff':'#82e7c9',sel.length>50?1.5:2.7);series(val,'val','#c6b5ff',4)
 }
 function agree(gpu){return confirm('Usar a única '+gpu+' ativa nesta conta? Confirme que ela é sua, está ociosa e pode receber o treino. A GPU continuará ligada ao terminar e pode consumir créditos.')}
 $('attach').onclick=()=>{if(agree(s.current.cfg.gpu))op('attach',{confirmed:true})}
 $('detach').onclick=()=>{if(confirm('Desvincular apenas o painel? A GPU continuará ativa no Colab.'))op('detach')}
-async function op(op,params={}){if(op==='resume'&&s.current.cfg.mode==='cloud'&&!confirm('Confirme que a execução anterior está parada. Retomar pode consumir créditos.'))return;await post('run',{op,...params});clearTimeout(pollTimer);await poll()}
+async function op(op,params={}){if(op==='resume'&&s.current.cfg.mode==='cloud'&&!confirm('Confirme que a execução anterior está parada. Retomar pode consumir créditos.'))return;await post('run',{op,...params});if(op==='pause')toast('Pausa solicitada. Aguarde o salvamento.');clearTimeout(pollTimer);await poll()}
 $('start').onclick=async()=>{
  let a={}
  for(let k of ['mode','dataset','gpu','size'])a[k]=$(k).value

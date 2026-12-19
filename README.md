@@ -1,4 +1,18 @@
-# HierJEPA 5.2 • beta 2
+# HierJEPA 5.2 • beta 3
+
+## Acompanhar o treino
+
+O painel aponta a etapa atual e a hora do último sinal recebido. O percentual de preparação conta os exemplos lidos, incluindo a validação. O percentual de treino usa os passos do otimizador. O sinal periódico de 15 segundos indica que o processo de controle respondeu. Confira se as contagens continuam avançando.
+
+O registro conserva os últimos 240 eventos e aceita filtros, cópia e exportação em TXT. O gráfico mostra até 240 medições. A estimativa de unidades considera a tarifa por hora informada e o tempo restante estimado. A GPU vinculada pode continuar consumindo créditos após o treino.
+
+Se o painel 5.2 beta 2 já estiver no Colab, use uma segunda sessão do Termux para atualizar a tela sem parar o processo.
+
+```bash
+curl -fsSL --retry 3 https://raw.githubusercontent.com/HenriqueIthallo/HierJEPA/beta-v5/install.sh -o "$HOME/hj5-install.sh" && bash "$HOME/hj5-install.sh" --ao-vivo
+```
+
+Recarregue a página. O processo anterior só fornece as medições que já conhecia. A instalação completa fica pronta para a próxima abertura com `hierjepa5 colab`.
 
 ## Usar uma A100 já aberta
 

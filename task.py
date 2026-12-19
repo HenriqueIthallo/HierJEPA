@@ -8,7 +8,14 @@ def args(cfg,folder):
         if not cfg[key]:result.append(opt)
     return result
 if __name__=='__main__':
-    import torch,fcntl
+    import threading,fcntl
+    def pulse():
+        while not stopped.wait(15): print('HJ_PULSE',flush=True)
+    def stage(phase):print('HJ_STAGE '+json.dumps(dict(phase=phase)),flush=True)
+    stopped=threading.Event()
+    threading.Thread(target=pulse,daemon=True).start()
+    stage('Verificando ambiente no Colab')
+    import torch
     lock=open('task.lock','w')
     fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
     cfg=json.loads(Path('config.json').read_text())
@@ -16,6 +23,7 @@ if __name__=='__main__':
     root=Path.cwd()
     folder=root
     if cfg['drive']:
+        stage('Verificando Google Drive')
         drive=Path('/content/drive/MyDrive')
         assert drive.is_dir()
         folder=drive/'HierJEPA5'/root.name
@@ -23,21 +31,31 @@ if __name__=='__main__':
     src='dataset'
     if cfg.get('pt550'):
         assert cfg['drive']
+        stage('Localizando PT550 no Drive')
         src=drive/'HierJEPA-PT550.zip'
         if not src.is_file():raise FileNotFoundError('Coloque HierJEPA-PT550.zip na raiz de Meu Drive')
     if not (folder/'cache/index.json').exists():
         if (folder/'cache').exists():shutil.rmtree(folder/'cache')
-        subprocess.run([sys.executable,'prepare.py',str(src),str(folder/'cache')],check=True)
+        if cfg.get('pt550'):
+            stage('Copiando ZIP para o Colab')
+            local_zip=root/src.name
+            shutil.copyfile(src,local_zip)
+            src=local_zip
+        subprocess.run([sys.executable,'-u','prepare.py',str(src),str(folder/'cache')],check=True)
+    else:stage('Reutilizando dados preparados')
     if cfg.get('minstep'):
         ck=torch.load(folder/'estado.pt',map_location='cpu',weights_only=True)
         assert ck['step']>=cfg['minstep'],'O checkpoint remoto está desatualizado'
         del ck
     opts=args(cfg,folder)
     if cfg.get('pt550'):
+        stage('Copiando cache para o disco do Colab')
         local=root/'cache'
         shutil.copytree(folder/'cache',local,dirs_exist_ok=True)
         opts[opts.index('--data')+1]=str(local)
+    stage('Iniciando o treinador')
     subprocess.run([sys.executable,'-u','train.py',*opts],check=True)
+    stage('Conferindo o modelo exportado')
     if folder!=root:shutil.copyfile(folder/'modelo.hj5','modelo.hj5')
     ck=torch.load(folder/'estado.pt',map_location='cpu',weights_only=True)
     Path('result.json').write_text(json.dumps(dict(step=ck['step'],goal=ck.get('goal'),sha=hashlib.sha256(Path('modelo.hj5').read_bytes()).hexdigest())))

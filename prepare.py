@@ -54,7 +54,16 @@ def records(src,split):
                 row=json.loads(line)
                 yield ('texto' if 'text' in row else 'matematica' if row.get('category')=='matematica' else 'conversa'),row
 
+def stage(phase,**info):
+    print('HJ_STAGE '+json.dumps(dict(phase=phase,**info),ensure_ascii=False),flush=True)
+
 def prepare(src,out):
+    goal=None
+    if src.is_file():
+        with zipfile.ZipFile(src) as z:
+            files=json.loads(z.read('manifest.json'))['files']
+            goal=sum(files[k+'-'+part+'.jsonl']['rows'] for k in kinds for part in ('dev','train'))
+    stage('Preparando exemplos',done=0,total=goal)
     out.mkdir(parents=True,exist_ok=False)
     index={'bpe':digest(vocab),'format':'isolated-v1'}
     seen=set()
@@ -72,7 +81,9 @@ def prepare(src,out):
                 offsets.append((total,len(ids),kinds.index(kind)))
                 f.write(np.array([ids,labels],dtype='<i2').T.tobytes())
                 total+=len(ids)
-                if len(offsets)%10000==0:print(split,len(offsets),total,'tokens',flush=True)
+                if counts[kind]==1 or len(seen)%5000==0:
+                    stage('Tokenizando '+('validação' if split=='dev' else 'treino'),done=len(seen),total=goal,kind=kind,split_tokens=total)
+        stage('Gravando '+('validação' if split=='dev' else 'treino'),done=len(seen),total=goal,split_tokens=total)
         if not offsets:raise ValueError('Partição vazia')
         idx=out/(split+'.npy');np.save(idx,np.asarray(offsets,dtype='<i8'))
         index[split+'_idx']=digest(idx)

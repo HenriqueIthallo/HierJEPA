@@ -40,7 +40,7 @@ launcher=$(mktemp "$bin/.hj5.XXXXXXXX")
   cat <<'CLI'
 case "${1:-}" in
   cpu|colab) exec bash "$release/proot.sh" "$1" ;;
-  version|--version) echo "HierJEPA 5.2 beta 2"; exit 0 ;;
+  version|--version) echo "HierJEPA 5.2 beta 3"; exit 0 ;;
   atualizar|update) shift; exec bash "$release/install.sh" "$@" ;;
   teste) cd "$release"; exec python bench.py piloto/modelo.hj5 ;;
   terminal) shift; exec python "$release/mobile.py" "$@" ;;
@@ -56,6 +56,11 @@ mv -f "$launcher" "$bin/hierjepa5"
 rm -rf "$tmp"
 trap - EXIT
 echo 'Instalado. Use hierjepa5 para abrir e hierjepa5 atualizar para atualizar.'
+if [[ "${1:-}" == --ao-vivo ]]; then
+  echo 'Atualizando somente a página do painel em uso…'
+  proot-distro login "${HIER_DISTRO:-hier-colab}" --bind "$release:/mnt/hj53" -- /bin/bash /mnt/hj53/painel.sh
+  exit 0
+fi
 if [[ "${1:-}" != --sem-abrir ]]; then
   if command -v termux-open-url >/dev/null; then
     (sleep 1; termux-open-url http://127.0.0.1:8775 || true) &

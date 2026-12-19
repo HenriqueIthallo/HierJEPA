@@ -88,14 +88,82 @@ if history():
         current['phase']='Confira a sessão antes de retomar'
 def update(**kw):
     with lock:
+        now=time.time()
+        event=kw.pop('_event',None)
+        if kw.get('error'):event=('erro',kw['error'])
+        if kw.get('phase') and kw['phase']!=current.get('phase'):
+            kw['since']=now
+            if not event:event=('stage',kw['phase'])
+        if event:
+            kw['events']=current.get('events',[])[-239:]+[dict(at=now,kind=event[0],text=event[1])]
         current.update(kw)
         atomic(jobs/current['id']/'run.json',current)
+
 def point(**kw):
-    a=current['points'][-239:]+[kw]
-    update(points=a,**kw)
+    with lock:
+        now=time.time()
+        kw['at']=now
+        a=current['points'][-239:]+[kw]
+        text=f"Passo {kw['step']:,} · {kw.get('category','ajuste')} · CE {kw['ce']:.4f} · {kw['speed']:,.0f} tok/s"
+        text=text.replace(',','_').replace('.',',').replace('_','.')
+        update(points=a,signal=now,phase='Treinando',prep=None,_event=('train',text),**kw)
+
+def colab_url():
+    with lock:
+        check(current.get('reserved') and current['cfg']['mode']=='cloud','Sessão indisponível')
+        session=current['session']
+    p=subprocess.run(['colab','url','-s',session],capture_output=True,text=True,timeout=20,stdin=subprocess.DEVNULL)
+    for line in p.stdout.splitlines():
+        if not p.returncode and line.startswith('https://colab.research.google.com/notebooks/empty.ipynb?dbu='):
+            return {'url':line.strip()}
+    raise ValueError('Confira a sessão no Termux.')
+
+def receive(s):
+    now=time.time()
+    if s=='HJ_PULSE':
+        update(signal=now)
+    elif s.startswith('HJ_STAGE '):
+        data=json.loads(s[9:])
+        phase=data['phase']
+        prep=None
+        label=phase
+        if data.get('done') is not None:
+            prep={k:data.get(k) for k in ('done','total','kind','split_tokens')}
+            label+=(' · '+str(data.get('kind') or 'dados')+' · '+format(data['done'],',').replace(',','.')+' exemplos')
+        meta={k:data[k] for k in ('parameters','hardware','precision') if k in data}
+        update(phase=phase,prep=prep,signal=now,_event=('stage',label),**meta)
+    elif s.startswith('GOAL '):
+        goal=int(s[5:])
+        check(goal>0,'Meta inválida')
+        update(cfg=dict(current['cfg'],steps=goal),signal=now,goalKnown=True,_event=('stage','Meta de '+format(goal,',').replace(',','.')+' passos'))
+    elif s.startswith('METRIC '):point(**json.loads(s[7:]))
+    elif s.startswith('CATEGORIES '):
+        cats=json.loads(s[11:])
+        update(categories=cats,signal=now,_event=('save',' · '.join(f'{k} {v:.4f}'.replace('.',',') for k,v in cats.items())))
+    elif s.startswith('SAVED '):
+        step=int(s[6:])
+        update(saved=step,signal=now,_event=('save','Checkpoint salvo no passo '+str(step)))
+    elif s.startswith('VAL '):
+        val=float(s[4:])
+        ps=current['points']
+        update(val=val,valStep=current['saved'],signal=now,points=ps[:-1]+[dict(ps[-1],val=val)] if ps else [],
+            _event=('save',f'Validação {val:.4f}'.replace('.',',')))
+    elif 'CUDA out of memory' in s:
+        return 'Memória de GPU insuficiente. Reduza o contexto.'
+    elif 'Coloque HierJEPA-PT550.zip' in s:
+        return 'HierJEPA-PT550.zip ausente na raiz de Meu Drive.'
+    elif 'No space left on device' in s:
+        return 'Falta espaço no disco do Colab ou no Drive.'
+    elif 'Pacote inconsistente' in s or 'BadZipFile' in s:
+        return 'O ZIP falhou na verificação. Confira o arquivo no Drive.'
+    elif 'BlockingIOError' in s:
+        return 'Confira se já existe um processo de treino ativo no Colab.'
+    elif 'Cache corrompido' in s:
+        return 'Falha de integridade no cache de tokens.'
+
 def state():
     with lock:
-        return dict(ram=ram(),current=current.copy(),busy=busy,cloud=bool(shutil.which('colab')),torch=importlib.util.find_spec('torch') is not None,
+        return dict(monitor=3,ram=ram(),current=current.copy(),busy=busy,cloud=bool(shutil.which('colab')),torch=importlib.util.find_spec('torch') is not None,
           models=[dict(name='piloto' if p==pilot else p.stem,bytes=p.stat().st_size,**header(p)) for p in [pilot,*sorted(models.glob('*.hj5'),reverse=True)]],
           datasets=[dict(name=p.parent.name,**json.loads(p.read_text())) for p in sorted(sets.glob('*/meta.json'))],
           runs=[p.parent.name for p in history()[:100]])
@@ -132,9 +200,9 @@ def local(folder,cfg):
                 with source.open('rb') as f,tmp.open('wb') as w:w.write(f.read(header(source)['size']))
                 check(not lib.save5(r.ptr,bytes(tmp)),'Erro ao salvar')
                 tmp.replace(dest)
-                update(saved=i,val=val)
+                update(saved=i,val=val,valStep=i,_event=('save',f'Passo {i} · salvo · validação {val:.4f}'.replace('.',',')))
             if save or i==1 or i%5==0:
-                point(step=i,ce=ce,speed=tokens/max(.001,time.monotonic()-t0),tokens=tokens,ctx=cfg['ctx'],val=current.get('val'))
+                point(step=i,ce=ce,speed=tokens/max(.001,time.monotonic()-t0),tokens=tokens,ctx=cfg['ctx'],eta=(cfg['steps']-i)*(time.monotonic()-t0)/(i-start),**({'val':val} if save else {}))
             if pause:break
     finally:r.close()
 def cli(*args,interactive=False):
@@ -142,21 +210,16 @@ def cli(*args,interactive=False):
     check(not p.returncode,'Falha no Colab em '+args[0]+'. Confira a conta e a sessão no terminal.')
     return p.stdout or ''
 def listen(cmd,folder):
-    last=''
-    with subprocess.Popen(cmd,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True) as proc:
+    failure=None
+    with subprocess.Popen(cmd,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,errors='replace',env=dict(os.environ,PYTHONUNBUFFERED='1')) as proc:
         for line in proc.stdout:
-            s=line.strip()
-            if cmd[0]=='colab' and s:print(s,flush=True)
-            if s.startswith('GOAL '):update(cfg=dict(current['cfg'],steps=int(s[5:])))
-            if s.startswith('METRIC '):point(**json.loads(s[7:]))
-            if s.startswith('CATEGORIES '):update(categories=json.loads(s[11:]))
-            if s.startswith('SAVED '):update(saved=int(s[6:]))
-            if s.startswith('VAL '):
-                val=float(s[4:])
-                ps=current['points']
-                update(val=val,points=ps[:-1]+[dict(ps[-1],val=val)] if ps else [])
-            if s:last=s
-        check(proc.wait()==0,'Treino interrompido. '+(last[:180] if cmd[0]!='colab' else 'Consulte a sessão Colab e recupere o resultado.'))
+            s=re.sub(r'\x1b\[[0-9;]*m','',line).strip()
+            if not s:continue
+            print(s,flush=True)
+            try:failure=receive(s) or failure
+            except (ValueError,KeyError,TypeError):
+                update(_event=('erro','Medição incompleta. Aguardando a próxima.'))
+        check(proc.wait()==0,failure or 'Falha durante '+current.get('phase','execução')+'. Confira a saída no Termux.')
 def link_active(gpu):
     update(phase='Buscando '+gpu+' ativa na conta do Colab')
     alias=current.get('alias') or 'hj'+secrets.token_hex(5)
@@ -179,7 +242,7 @@ def full(folder,cfg):
         if not (folder/'cache/index.json').exists():
             if (folder/'cache').exists():shutil.rmtree(folder/'cache')
             listen([sys.executable,'prepare.py',str(ds),str(folder/'cache')],folder)
-        update(phase='Treinando na CPU')
+        update(phase='Carregando o treinador na CPU')
         listen([sys.executable,'-u','train.py',*args(cfg,folder)],folder)
         return
     check(shutil.which('colab'),'Abra hierjepa5 colab para retomar')
@@ -195,7 +258,7 @@ def full(folder,cfg):
     if cfg['drive']:
         update(phase='Autorize o Drive no terminal')
         cli('drivemount','-s',session,interactive=True)
-    update(phase='Enviando dados ao Colab')
+    update(phase='Enviando código ao Colab' if cfg.get('pt550') else 'Enviando dados ao Colab')
     with zipfile.ZipFile(folder/'send.zip','w',zipfile.ZIP_DEFLATED) as z:
         for f in ['hj5.py','prepare.py','tokens.py','sequences.py','train.py','bpe.json','task.py']:z.write(base/f,f)
         if not cfg.get('pt550'):
@@ -209,12 +272,15 @@ import zipfile,subprocess,sys
 root=Path({remote!r})
 (root/'pause').unlink(missing_ok=True)
 with zipfile.ZipFile(str(root)+'.zip') as z:z.extractall(root)
-subprocess.run([sys.executable,'-u','task.py'],cwd=root,check=True)
+with subprocess.Popen([sys.executable,'-u','task.py'],cwd=root,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,errors='replace') as worker:
+    for msg in worker.stdout:print(msg,end='',flush=True)
+    if worker.wait():raise RuntimeError('Treinador interrompido')
 """)
-    update(phase='Treinando no Colab')
+    update(phase='Aguardando resposta do Colab')
     listen(['colab','exec','-s',session,'--timeout','86400','-f',str(script)],folder)
     pull(folder)
 def pull(folder):
+    update(phase='Recuperando resultado e modelo')
     remote='/content/'+folder.name
     for f in ['result.json','modelo.hj5']:
         tmp=folder/(f+'.download')
@@ -293,7 +359,7 @@ def action(a):
         elif op=='detach':check(current.get('linked') and current.get('reserved'),'Sem vínculo')
         elif op in ['stop','pull']:check(current.get('reserved'),'Sem sessão')
         else:raise ValueError('Operação desconhecida')
-        update(error='',phase='Preparando')
+        update(error='',phase='Preparando',prep=None,started=time.time(),signal=None,_event=('stage',{'pull':'Recuperando arquivos','resume':'Retomando','stop':'Encerrando sessão','detach':'Desvinculando','attach':'Vinculando GPU'}.get(op,'Preparando execução')))
         busy=True
         threading.Thread(target=work,args=(op,),daemon=True).start()
 
