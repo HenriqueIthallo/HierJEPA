@@ -225,17 +225,82 @@ def cli(*args,interactive=False):
     p=subprocess.run(['colab',*args],stdin=subprocess.DEVNULL,capture_output=True,text=True,timeout=900)
     check(not p.returncode,'Falha no Colab em '+args[0]+'. Confira a conta e a sessão no terminal.')
     return p.stdout or ''
-def listen(cmd,folder):
-    failure=None
-    with subprocess.Popen(cmd,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,errors='replace',env=dict(os.environ,PYTHONUNBUFFERED='1')) as proc:
+# Run in the CLI subprocess only. Its setup call has no timeout in 0.8.1.
+COLAB_EXEC = r"""
+import signal, sys
+from pathlib import Path
+from colab_cli.commands import execution
+from colab_cli.cli import main
+
+class GuardedRuntime(execution.ColabRuntime):
+    first_call = True
+    def execute_code(self, code, *args, **kwargs):
+        setup = (self.first_call and code.startswith('import os, warnings; ')
+                 and "os.chdir('/content')" in code and 'output_hook' not in kwargs
+                 and not args)
+        self.first_call = False
+        if not setup:
+            if Path('pause').exists():
+                raise SystemExit(77)
+            try:
+                return super().execute_code(code, *args, **kwargs)
+            except (RuntimeError, TimeoutError, ConnectionError) as exc:
+                if isinstance(exc, RuntimeError) and 'Connection was lost' not in str(exc):
+                    raise
+                raise SystemExit(76) from None
+
+        def expired(*unused):
+            raise TimeoutError('Colab setup')
+        previous = signal.signal(signal.SIGALRM, expired)
+        try:
+            signal.alarm(60)
+            kwargs['timeout'] = 45
+            return super().execute_code(code, **kwargs)
+        except (TimeoutError, ConnectionError, RuntimeError) as exc:
+            if isinstance(exc, RuntimeError) and 'Connection was lost' not in str(exc):
+                raise
+            signal.alarm(0)
+            self.stop()
+            print('HJ_SETUP_RETRY',flush=True)
+            raise SystemExit(75) from None
+        finally:
+            signal.alarm(0)
+            signal.signal(signal.SIGALRM, previous)
+
+execution.ColabRuntime = GuardedRuntime
+sys.argv[0] = 'colab'
+main()
+"""
+
+def execute_remote(session,script,folder):
+    for attempt in range(3):
+        if attempt:
+            update(phase=f'Conexão inicial interrompida. Reconectando à mesma GPU ({attempt+1}/3)')
+            time.sleep(2**attempt)
+        check(not (folder/'pause').exists(),'Pausa solicitada antes do envio do treino.')
+        update(phase='Aguardando resposta do Colab',dispatched=time.time())
+        cmd=[sys.executable,'-P','-u','-c',COLAB_EXEC,'exec','-s',session,'--timeout','180','-f',str(script.resolve())]
+        if listen(cmd,folder,remote=True) != 75:return
+    raise ValueError('O Colab não respondeu após 3 tentativas. O treino não foi enviado. Confira a sessão e a rede.')
+
+def listen(cmd,folder,remote=False):
+    failure=None;retry_setup=False
+    with subprocess.Popen(cmd,cwd=folder if remote else None,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,errors='replace',env=dict(os.environ,PYTHONUNBUFFERED='1')) as proc:
         for line in proc.stdout:
             s=re.sub(r'\x1b\[[0-9;]*m','',line).strip()
             if not s:continue
+            if remote and s=='HJ_SETUP_RETRY':retry_setup=True;continue
             print(s,flush=True)
             try:failure=receive(s) or failure
             except (ValueError,KeyError,TypeError):
                 update(_event=('erro','Medição incompleta. Aguardando a próxima.'))
-        check(proc.wait()==0,failure or 'Falha durante '+current.get('phase','execução')+'. Confira a saída no Termux.')
+        status=proc.wait()
+        if remote:
+            if status==75 and retry_setup and not current.get('signal'):return 75
+            if status==77:raise ValueError('Pausa solicitada antes do envio do treino.')
+            if status in (75,76):
+                raise ValueError('Sinal perdido após o envio. O treino pode continuar no Colab. Confira a sessão antes de retomar.')
+        check(status==0,failure or 'Falha durante '+current.get('phase','execução')+'. Confira a saída no Termux.')
 def link_active(gpu):
     update(phase='Buscando '+gpu+' ativa na conta do Colab')
     alias=current.get('alias') or 'hj'+secrets.token_hex(5)
@@ -293,8 +358,7 @@ with subprocess.Popen([sys.executable,'-u','task.py'],cwd=root,stdout=subprocess
     for msg in worker.stdout:print(msg,end='',flush=True)
     if worker.wait():raise RuntimeError('Treinador interrompido')
 """)
-    update(phase='Aguardando resposta do Colab',dispatched=time.time())
-    listen(['colab','exec','-s',session,'--timeout','86400','-f',str(script)],folder)
+    execute_remote(session,script,folder)
     pull(folder)
 def pull(folder):
     update(phase='Recuperando resultado e modelo')
