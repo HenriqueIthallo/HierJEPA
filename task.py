@@ -19,7 +19,9 @@ if __name__=='__main__':
     lock=open('task.lock','w')
     fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
     cfg=json.loads(Path('config.json').read_text())
-    assert torch.cuda.is_available() and cfg['gpu'] in torch.cuda.get_device_name(0)
+    if not torch.cuda.is_available() or cfg['gpu'] not in torch.cuda.get_device_name(0):
+        raise RuntimeError('HJ_GPU_MISMATCH')
+    stage('GPU confirmada no Colab · '+torch.cuda.get_device_name(0))
     root=Path.cwd()
     folder=root
     if cfg['drive']:
@@ -33,14 +35,16 @@ if __name__=='__main__':
         if not (folder/'estado.pt').is_file():raise RuntimeError('HJ_CK_MISSING')
         ck=torch.load(folder/'estado.pt',map_location='cpu',weights_only=True)
         if ck['step']<cfg['minstep']:raise RuntimeError('HJ_CK_STALE')
+        stage('Checkpoint encontrado no Drive · passo '+str(ck['step']))
         del ck
     src='dataset'
     if cfg.get('pt550'):
         assert cfg['drive']
-        stage('Localizando PT550 no Drive')
-        src=drive/'HierJEPA-PT550.zip'
-        if not src.is_file():raise FileNotFoundError('Coloque HierJEPA-PT550.zip na raiz de Meu Drive')
     if not (folder/'cache/index.json').exists():
+        if cfg.get('pt550'):
+            stage('Localizando PT550 no Drive')
+            src=drive/'HierJEPA-PT550.zip'
+            if not src.is_file():raise FileNotFoundError('Coloque HierJEPA-PT550.zip na raiz de Meu Drive')
         if (folder/'cache').exists():shutil.rmtree(folder/'cache')
         if cfg.get('pt550'):
             stage('Copiando ZIP para o Colab')

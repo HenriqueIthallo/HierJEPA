@@ -6,7 +6,7 @@
 #live .row{flex-wrap:wrap}#live .row button{flex:1 1 110px}#live button{margin-top:6px}#live progress{display:block;height:9px;margin:13px 0 9px}#warning:empty,#issue:empty,#hint53:empty{display:none}#warning,#hint53{font-size:13px;margin:10px 0}#signal,#elapsed{font-variant-numeric:tabular-nums}#summary53,#extra{display:grid;grid-template-columns:auto minmax(0,1fr);gap:7px 12px;font-size:14px;margin:12px 0 0}#summary53:empty{display:none}dt{color:var(--dim)}dd{margin:0;text-align:right;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}#journal h2{margin:0}#journal label{white-space:nowrap}#journal input{margin:0 3px 0 0}#journal select{width:auto;max-width:66%;padding:9px}#logs{border-radius:12px;padding:1px 12px;max-height:215px;background:#0a141d;overflow:auto;overflow-anchor:none;font:13px/1.65 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere;color:#dbe8f2}#logs div{padding:8px 0;border-bottom:1px solid #20313e}#logs div:last-child{border:0}#logs time{color:#90aabc;margin-right:9px}#logs .save{color:#cabaff}#export53{margin-top:8px;border:0;background:transparent;color:#add0de;font-size:14px}#stats{margin-bottom:10px}#stats b{font-variant-numeric:tabular-nums;letter-spacing:-.4px}#chart{height:175px;display:block;margin:12px 0 0}#plot small{display:block}#checkpoint{margin-bottom:10px}#live #openColab{color:#82dcfc;border-color:#28657a;background:#122b39}#issue{margin-top:8px}#extra dt{max-width:42vw}#trainTitle{line-height:1.25}#signal.late{color:#ffca8c}#count{font-variant-numeric:tabular-nums}#summary53{border-top:1px solid #2b3e4b;padding-top:12px}#warning{color:#c1d1de}
 header{height:62px}#account{padding:13px 15px}#account .row b{font-size:15px}#account small{display:block;margin-top:2px}#account a{display:block;text-decoration:none;border-radius:12px;padding:12px;text-align:center;font-weight:650}#account button{width:auto;min-height:40px}#account #submitCode{width:100%}#consent{margin-top:14px}#account input{font-size:16px}#account .go{padding:10px 15px}#live #issue:not(:empty){background:#37282a;padding:10px 12px;border-radius:10px;color:#ffd1be;font-size:14px;margin:10px 0}#sessionTools,#config>details,#previous>details{border-top:1px solid var(--line);margin-top:10px;padding-top:5px}#config>details,#previous>details{border:0;padding:0;margin:0}#sessionTools button{font-size:14px}#sessionTools summary{font-size:14px}#live .row button{flex-basis:100%}#live #resume,#live #attach{background:var(--mint);color:#062923}#live #signal:empty{display:none}#config summary,#previous summary{font-size:16px}#account #cancelAuth{width:100%;margin-top:7px;background:none;border:0;color:var(--dim)}#detailsBox summary{padding:3px 0;font-size:14px}#logs{max-height:155px}#train h1{font-size:25px}#live .del:empty{display:none}
 </style>
-<main><header><b><svg width="35" height="35" viewBox="0 0 36 36"><rect width="36" height="36" rx="10" fill="#7ce9c5"/><g fill="none" stroke="#13362d" stroke-width="2" transform="rotate(-32 18 18)"><ellipse cx="18" cy="14" rx="12" ry="5"/><ellipse cx="18" cy="18" rx="12" ry="5"/><ellipse cx="18" cy="22" rx="12" ry="5"/></g></svg>HierJEPA</b><span class="badge">5.2 • beta 5</span></header>
+<main><header><b><svg width="35" height="35" viewBox="0 0 36 36"><rect width="36" height="36" rx="10" fill="#7ce9c5"/><g fill="none" stroke="#13362d" stroke-width="2" transform="rotate(-32 18 18)"><ellipse cx="18" cy="14" rx="12" ry="5"/><ellipse cx="18" cy="18" rx="12" ry="5"/><ellipse cx="18" cy="22" rx="12" ry="5"/></g></svg>HierJEPA</b><span class="badge">5.2 • beta 6</span></header>
 <section id="train"><h1>Treinamento</h1>
 <article id="account" hidden>
 <div class="row"><div><b>Google Colab</b><small id="status54" aria-live="polite">Verificando conta…</small></div><button class="tiny go" id="connect">Entrar</button></div>
@@ -169,9 +169,13 @@ function render53(c){
  if(!busy&&c.error)$('trainTitle').textContent='Verifique a execução'
  if(legacy&&step&&busy&&lastTick!==step){observed=now;lastTick=step;if(!firstStep)firstStep={step,at:now}}
  const signal=c.signal||observed,age=signal?Math.max(0,now-signal):null
- const stale=busy&&age!=null&&age>45
+ const pending=busy&&cloud&&!signal&&c.phase==='Aguardando resposta do Colab'
+ const silence=pending?Math.max(0,now-(c.dispatched||c.since||c.started||now)):0
+ const stale=busy&&(age!=null?age>45:silence>=45)
+ const prior=busy&&cloud&&step&&(!c.points?.length||!(c.points.at(-1).at>=c.started))
+ if(pending&&stale)$('trainTitle').textContent='Colab ainda sem resposta'
  $('signal').className=stale?'late':'mint'
- $('signal').textContent=busy?(age==null?'Aguardando sinal':(legacy?'Último passo há ':'Sinal há ')+dur(age)):c.finished?'Execução finalizada':c.error?'Confira o registro':'Painel em espera'
+ $('signal').textContent=busy?(age==null?(pending?'Sem sinal há '+dur(silence):'Aguardando sinal'):(legacy?'Último passo há ':'Sinal há ')+dur(age)):c.finished?'Execução finalizada':c.error?'Confira o registro':'Painel em espera'
  $('elapsed').textContent=busy&&c.started?'Decorrido '+dur(Math.max(0,now-c.started)):''
  const prep=busy&&c.prep,unknown=c.cfg.pt550&&!c.goalKnown&&c.cfg.steps===1&&!step
  const fraction=prep&&prep.total?prep.done/prep.total:!prep&&!unknown&&c.cfg.steps&&step?step/c.cfg.steps:null
@@ -179,20 +183,21 @@ function render53(c){
  if(fraction!=null)$('bar').value=fraction*100
  $('pct').textContent=fraction==null?'':br(fraction*100,1)+'%'
  $('count').textContent=prep?(prep.kind?prep.kind+' · ':'')+br(prep.done)+(prep.total?' de '+br(prep.total):'')+' exemplos':unknown?(c.error?'PT550 · sem passos confirmados':'PT550 · meta em cálculo'):'Passo '+br(step)+' de '+br(c.cfg.steps)
- $('hint53').textContent=stale?'Sem sinal recente. Confira o Termux antes de retomar.':waiting?'O painel anterior não envia contagens da preparação. Confira no Termux se há linhas com train ou dev.':legacy&&busy?'Painel atualizado. As novas medições entram na próxima execução.':c.phase==='Autorize o Drive no terminal'?'Volte ao Termux para autorizar o acesso.':prep&&prep.split_tokens?br(prep.split_tokens)+' tokens lidos nesta partição.':busy&&!step?'O desempenho aparece após o primeiro lote.':''
+ if(prior&&!prep)$('count').textContent='Último passo registrado · '+br(step)+' de '+br(c.cfg.steps)
+ $('hint53').textContent=pending&&stale?'O início do treino não foi confirmado. Confira a sessão no Colab e o Termux antes de tentar novamente. A GPU pode consumir créditos.':stale?'Sem sinal recente. Confira o Termux antes de retomar.':waiting?'O painel anterior não envia contagens da preparação. Confira no Termux se há linhas com train ou dev.':legacy&&busy?'Painel atualizado. As novas medições entram na próxima execução.':c.phase==='Autorize o Drive no terminal'?'Volte ao Termux para autorizar o acesso.':prep&&prep.split_tokens?br(prep.split_tokens)+' tokens lidos nesta partição.':busy&&!step?'O desempenho aparece após o primeiro lote.':''
  $('openColab').hidden=!(s.monitor&&cloud&&c.reserved)
  $('pause').disabled=c.phase==='Pausa solicitada'||c.phase==='Recuperando resultado e modelo'
  $('pause').textContent=c.phase==='Pausa solicitada'?'Pausa solicitada':'Pausar'
  pairs('summary53',[[cloud?'GPU':'Motor',cloud?c.cfg.gpu:'CPU'],['Sessão',cloud&&c.reserved?c.session:null],['Último passo salvo',c.saved||'Nenhum'],['Destino',cloud?(c.cfg.drive?'Google Drive':'Disco da sessão'):'Celular'],['Execução',c.id]])
  $('journal').hidden=false
  $('logtitle').textContent=cloud?'Logs do Colab':'Registro local'
- drawLogs(c,waiting)
+ drawLogs(c,waiting,pending&&stale)
  $('performance').hidden=$('plot').hidden=!step||!c.points.length
  if(!step)return
  $('checkpoint').textContent=c.saved?'Salvo · '+br(c.saved):'Sem checkpoint'
  const legacyEta=firstStep&&step>firstStep.step?(c.cfg.steps-step)*(observed-firstStep.at)/(step-firstStep.step):null
- eta53=busy&&!stale&&!prep&&step<c.cfg.steps&&!c.error?(c.eta??legacyEta):null
- const stats=[['Erro de treino',br(c.ce,3),'mint'],['Validação'+(c.valStep?' · '+br(c.valStep):''),br(c.val,3),'save'],['Tokens/s',br(c.speed,1),''],['Treino restante',eta53==null?'—':eta53>=60&&eta53<3600?'≈ '+Math.round(eta53/60)+' min':'≈ '+dur(eta53),'']]
+ eta53=busy&&!prior&&!stale&&!prep&&step<c.cfg.steps&&!c.error?(c.eta??legacyEta):null
+ const stats=[['Erro de treino',br(c.ce,3),'mint'],['Validação'+(c.valStep?' · '+br(c.valStep):''),br(c.val,3),'save'],['Tokens/s',prior||stale?'—':br(c.speed,1),''],['Treino restante',eta53==null?'—':eta53>=60&&eta53<3600?'≈ '+Math.round(eta53/60)+' min':'≈ '+dur(eta53),'']]
  $('stats').replaceChildren(...stats.map(([n,v,k])=>{let d=elem('div','','stat');d.append(elem('small',n),elem('b',v,k));if(k==='save')d.lastChild.style.color='#c6b5ff';return d}))
  $('cost').hidden=!cloud;estimate53()
  pairs('extra',[['Dispositivo',c.hardware||c.cfg.gpu&&cloud&&c.cfg.gpu||'CPU'],['Parâmetros',c.parameters],['Categoria',c.category],['Contexto máximo',c.cfg.ctx],['Janela do lote',c.ctx],['Lote',c.batch],['Média da sessão',numeric(c.average)?br(c.average,1)+' tok/s':null],['Tokens na sessão',c.tokens],['Perda total',numeric(c.loss)?br(c.loss,4):null],['JEPA',numeric(c.jepa)?br(c.jepa,4):null],['Gradiente',numeric(c.grad)?br(c.grad,4):null],['Taxa de aprendizado',numeric(c.lr)?c.lr.toExponential(2):null],['Precisão',c.precision],['Otimizador',c.parameters?'AdamW':null],['GPU em uso',numeric(c.util)?br(c.util)+'%':null],['Pico alocado',c.gpu?br(c.gpu)+' MiB':null],['Memória GPU',c.capacity?br(c.vram)+' / '+br(c.capacity)+' MiB':null],['RAM do processo',numeric(c.rss)?br(c.rss)+' MiB':null],['RAM do painel',br(s.ram,1)+' MiB'],...Object.entries(c.categories||{}).map(([k,v])=>['Val. '+k,br(v,3)]),['Pasta da sessão',cloud?'/content/'+c.id:null],['Pasta no Drive',cloud&&c.cfg.drive?'Meu Drive/HierJEPA5/'+c.id:null]])
@@ -200,9 +205,10 @@ function render53(c){
 }
 function estimate53(){let price=Number($('tariff').value.replace(',','.'));$('estimate').textContent=!numeric(eta53)?'Aguardando estimativa do tempo restante.':price>0&&numeric(price)?'≈ '+br(price*eta53/3600,2)+' unidades restantes se o ritmo e a tarifa se mantiverem.':'Informe as unidades por hora para estimar o gasto restante.'}
 $('tariff').oninput=estimate53
-function drawLogs(c,waiting){
+function drawLogs(c,waiting,late=false){
  let events=c.events?.length?c.events.slice():[{kind:'stage',text:waiting?'Sessão vinculada. Aguardando o primeiro passo.':c.phase},...c.points.map(p=>({at:p.at,kind:'train',text:'Passo '+br(p.step)+' · CE '+br(p.ce,4)+' · '+br(p.speed)+' tok/s'}))]
  if(!c.events?.length&&c.error)events.push({kind:'erro',text:c.error})
+ if(late)events.push({kind:'erro',at:(c.dispatched||c.since||c.started)+45,text:'Sem primeira resposta do Colab após 45 s. Treino ainda não confirmado.'})
  const filter=$('filter53').value
  events=events.filter(e=>!filter||e.kind===filter)
  let signature=JSON.stringify(events)

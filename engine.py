@@ -159,6 +159,7 @@ def receive(s):
         ps=current['points']
         update(val=val,valStep=current['saved'],signal=now,points=ps[:-1]+[dict(ps[-1],val=val)] if ps else [],
             _event=('save',f'Validação {val:.4f}'.replace('.',',')))
+    elif 'HJ_GPU_MISMATCH' in s:return 'A GPU do Colab difere da selecionada. Confira o ambiente de execução.'
     elif 'HJ_CK_MISSING' in s:return 'Checkpoint ausente no Drive. Confira a conta e a pasta da execução.'
     elif 'HJ_CK_STALE' in s:return 'Checkpoint anterior ao último passo salvo. Retomada cancelada.'
     elif 'HJ_FP16' in s:return 'Gradientes instáveis em FP16. Treino interrompido sem avançar o passo.'
@@ -283,7 +284,8 @@ def full(folder,cfg):
     if (folder/'pause').exists():raise ValueError('Pausa antes do treino. Confira a GPU reservada.')
     script=folder/'run.py'
     script.write_text(f"""from pathlib import Path
-import zipfile,subprocess,sys
+import zipfile,subprocess,sys,json
+print('HJ_STAGE '+json.dumps(dict(phase='Colab respondeu. Extraindo código')),flush=True)
 root=Path({remote!r})
 (root/'pause').unlink(missing_ok=True)
 with zipfile.ZipFile(str(root)+'.zip') as z:z.extractall(root)
@@ -291,7 +293,7 @@ with subprocess.Popen([sys.executable,'-u','task.py'],cwd=root,stdout=subprocess
     for msg in worker.stdout:print(msg,end='',flush=True)
     if worker.wait():raise RuntimeError('Treinador interrompido')
 """)
-    update(phase='Aguardando resposta do Colab')
+    update(phase='Aguardando resposta do Colab',dispatched=time.time())
     listen(['colab','exec','-s',session,'--timeout','86400','-f',str(script)],folder)
     pull(folder)
 def pull(folder):
@@ -385,7 +387,7 @@ def action(a):
         elif op=='detach':check(current.get('linked') and current.get('reserved'),'Sem vínculo')
         elif op in ['stop','pull']:check(current.get('reserved'),'Sem sessão')
         else:raise ValueError('Operação desconhecida')
-        update(error='',phase='Preparando',prep=None,started=time.time(),signal=None,_event=('stage',{'pull':'Recuperando arquivos','resume':'Retomando','stop':'Encerrando sessão','detach':'Desvinculando','attach':'Vinculando GPU'}.get(op,'Preparando execução')))
+        update(error='',phase='Preparando',prep=None,started=time.time(),signal=None,dispatched=None,_event=('stage',{'pull':'Recuperando arquivos','resume':'Retomando','stop':'Encerrando sessão','detach':'Desvinculando','attach':'Vinculando GPU'}.get(op,'Preparando execução')))
         busy=True
         threading.Thread(target=work,args=(op,),daemon=True).start()
 
