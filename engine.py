@@ -223,6 +223,11 @@ def local(folder,cfg):
     finally:r.close()
 def cli(*args,interactive=False):
     p=subprocess.run(['colab',*args],stdin=subprocess.DEVNULL,capture_output=True,text=True,timeout=900)
+    if args[0]=='new' and p.returncode:
+        detail=(p.stdout or '')+(p.stderr or '')
+        if 'Allocation refused' in detail:raise ValueError('O Colab recusou a reserva. Pode haver outra sessão ativa ou limite de capacidade.')
+        if 'timed out' in detail:raise ValueError('Reserva sem confirmação. Confira as sessões antes de tentar novamente.')
+        if 'Backend rejected accelerator' in detail:raise ValueError('O Colab recusou a GPU solicitada. Confira a cota da conta.')
     check(not p.returncode,'Falha no Colab em '+args[0]+'. Confira a conta e a sessão no terminal.')
     return p.stdout or ''
 # Run in the CLI subprocess only. Its setup call has no timeout in 0.8.1.
@@ -301,11 +306,14 @@ def listen(cmd,folder,remote=False):
             if status in (75,76):
                 raise ValueError('Sinal perdido após o envio. O treino pode continuar no Colab. Confira a sessão antes de retomar.')
         check(status==0,failure or 'Falha durante '+current.get('phase','execução')+'. Confira a saída no Termux.')
-def link_active(gpu):
+def link_active(gpu,automatic=False,owned=False):
     update(phase='Buscando '+gpu+' ativa na conta do Colab')
     alias=current.get('alias') or 'hj'+secrets.token_hex(5)
-    proc=subprocess.run([sys.executable,str(base/'active_gpu.py'),alias,gpu,current.get('fingerprint',''),current['id']],
+    args=['--owned',current['session']] if owned else [alias,gpu,current.get('fingerprint',''),current['id']]
+    proc=subprocess.run([sys.executable,str(base/'active_gpu.py'),*args],
                         stdin=subprocess.DEVNULL,capture_output=True,text=True,timeout=90)
+    if automatic and proc.returncode in (2,5) and 'HJ_PREVIOUS_GONE' in proc.stdout.splitlines():
+        return None
     errors={2:'Nenhuma '+gpu+' ativa nesta conta. Confira a conta no painel.',
             3:'Mais de uma '+gpu+' ativa. Não foi possível escolher com segurança.',
             4:'A sessão não está acessível pela CLI.',
@@ -313,10 +321,30 @@ def link_active(gpu):
             6:'GPU marcada como ocupada. Confira a sessão antes de retomar.'}
     check(proc.returncode==0,errors.get(proc.returncode,'Falha ao consultar sessões. Confira a conta no painel.'))
     result=json.loads(next(line[11:] for line in proc.stdout.splitlines() if line.startswith('HJ_SESSION ')))
+    if owned:return result['session']
     update(session=result['session'],alias=alias,fingerprint=result['fingerprint'],reserved=True,linked=True)
     return result['session']
 
-def full(folder,cfg):
+def choose_session(folder,cfg,auto_t4=False):
+    session=current['session']
+    automatic=bool(auto_t4 and cfg['gpu']=='T4' and cfg['drive'] and current.get('saved'))
+    if current.get('use_active'):
+        session=link_active(cfg['gpu'],automatic)
+    elif current.get('reserved'):
+        if automatic:session=link_active('T4',True,owned=True)
+    else:session=None
+    check(not (folder/'pause').exists(),'Pausa antes do treino.')
+    if session:return session
+    if current.get('saved'):check(cfg['drive'],'Sem checkpoint no Drive')
+    session='hj'+secrets.token_hex(5)
+    update(phase='Solicitando '+cfg['gpu']+' pela CLI',reserved=False,linked=False,
+           session=session,alias=None,fingerprint='',use_active=False,hardware=None,precision=None)
+    cli('new','-s',session,'--gpu',cfg['gpu'])
+    update(reserved=True,phase=cfg['gpu']+' reservada pela CLI')
+    check(not (folder/'pause').exists(),'Pausa antes do treino. A GPU continua reservada.')
+    return session
+
+def full(folder,cfg,auto_t4=False):
     from task import args
     ds=sets/cfg['dataset']
     if cfg['mode']=='cpu':
@@ -327,15 +355,8 @@ def full(folder,cfg):
         listen([sys.executable,'-u','train.py',*args(cfg,folder)],folder)
         return
     check(shutil.which('colab'),'Abra hierjepa5 colab para retomar')
-    session=current['session'];remote='/content/'+folder.name
-    if current.get('use_active'):
-        session=link_active(cfg['gpu'])
-        if (folder/'pause').exists():raise ValueError('Pausa antes do treino. Confira a GPU ativa.')
-    elif not current.get('reserved'):
-        if current.get('saved'):check(cfg['drive'],'Sem checkpoint no Drive')
-        update(phase='Solicitando '+cfg['gpu'])
-        cli('new','-s',session,'--gpu',cfg['gpu'],interactive=True)
-        update(reserved=True)
+    session=choose_session(folder,cfg,auto_t4)
+    remote='/content/'+folder.name
     if cfg['drive']:
         update(phase='Verificando acesso ao Drive')
         mount=account.mount(session,lambda msg:update(phase=msg),(folder/'pause').exists)
@@ -373,7 +394,7 @@ def pull(folder):
     check(info['sha']==hashlib.sha256((folder/'modelo.hj5').read_bytes()).hexdigest(),'Download incompleto')
     if info.get('goal'):update(cfg=dict(current['cfg'],steps=info['goal']))
     update(saved=info['step'],step=info['step'])
-def work(op):
+def work(op,auto_t4=False):
     global busy
     folder=jobs/current['id'];cfg=current['cfg']
     try:
@@ -384,7 +405,7 @@ def work(op):
             cli('stop','-s',current['session']);update(reserved=False,phase='GPU encerrada');return
         if op=='pull':pull(folder)
         elif cfg['mode']=='light':local(folder,cfg)
-        else:full(folder,cfg)
+        else:full(folder,cfg,auto_t4)
         dest=folder/'modelo.hj5'
         header(dest);Reader(dest).close()
         tmp=models/(folder.name+'.tmp');shutil.copyfile(dest,tmp);tmp.replace(tmp.with_suffix('.hj5'))
@@ -455,7 +476,8 @@ def action(a):
         else:raise ValueError('Operação desconhecida')
         update(error='',phase='Preparando',prep=None,started=time.time(),signal=None,dispatched=None,_event=('stage',{'pull':'Recuperando arquivos','resume':'Retomando','stop':'Encerrando sessão','detach':'Desvinculando','attach':'Vinculando GPU'}.get(op,'Preparando execução')))
         busy=True
-        threading.Thread(target=work,args=(op,),daemon=True).start()
+        auto_t4=op=='resume' and a.get('auto_t4') is True and a.get('id')==current['id']
+        threading.Thread(target=work,args=(op,auto_t4),daemon=True).start()
 
 def ram():
     try:

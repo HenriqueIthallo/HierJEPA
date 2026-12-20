@@ -35,16 +35,16 @@ def resolve(state, alias, gpu, expected='',run=''):
     if len(matches)!=1:return 3,None
     item=matches[0]
     fingerprint=hashlib.sha256(item.endpoint.encode()).hexdigest()
-    if expected and fingerprint!=expected:return 5,None
     known=state.store.list()
     local=[s for s in known.values() if s.endpoint==item.endpoint]
     if any(s.running for s in local):
         if len(local)!=1 or not expected or not recovered(local[0],item,run):return 6,None
+    if expected and fingerprint!=expected:return 5,None
     if local:
         chosen=next((s for s in local if s.name==alias),local[0])
         alias=chosen.name
     else:
-        if alias in known:return 5,None
+        if alias in known:return 4,None
         proxy=item.runtime_proxy_info
         if not proxy.token or not proxy.url.startswith('https://'):return 4,None
         state.store.add(SessionState(name=alias,endpoint=item.endpoint,accelerator=gpu,
@@ -54,6 +54,17 @@ def resolve(state, alias, gpu, expected='',run=''):
 
 if __name__=='__main__':
     from colab_cli.common import state
-    code,result=resolve(state,*sys.argv[1:])
+    if sys.argv[1]=='--owned':
+        name=sys.argv[2]
+        row=state.store.get(name)
+        if not row:sys.exit(4)
+        matches=[x for x in state.client.list_assignments() if x.endpoint==row.endpoint]
+        if not matches:code,result=2,None
+        elif row.running:code,result=6,None
+        elif len(matches)!=1 or matches[0].accelerator.value!='T4':code,result=4,None
+        else:code,result=0,dict(session=name)
+    else:
+        code,result=resolve(state,*sys.argv[1:])
+    if code in (2,5):print('HJ_PREVIOUS_GONE')
     if result:print('HJ_SESSION '+json.dumps(result))
     sys.exit(code)
