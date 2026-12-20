@@ -63,9 +63,11 @@ def main():
     torch.set_num_threads(2)
     random.seed(51); torch.manual_seed(51)
     m=Model(*((736,8) if a.size=='50M' else (64,2))).to(device)
-    bf16=device=='cuda' and torch.cuda.is_bf16_supported()
+    fp16=device=='cuda' and 'T4' in torch.cuda.get_device_name(0)
+    bf16=device=='cuda' and not fp16 and torch.cuda.is_bf16_supported()
+    scaler=torch.amp.GradScaler('cuda',init_scale=1024.) if fp16 else None
     stage('Rede inicializada',hardware=torch.cuda.get_device_name(0) if device=='cuda' else 'CPU',
-          parameters=sum(t.numel() for t in m.parameters()),precision='BF16' if bf16 else 'FP32')
+          parameters=sum(t.numel() for t in m.parameters()),precision='FP16' if fp16 else 'BF16' if bf16 else 'FP32')
     opt=torch.optim.AdamW(m.parameters(),lr=.00035 if a.data else .003)
     a.out.mkdir(parents=True,exist_ok=True)
     ck=a.out/'estado.pt'
@@ -98,10 +100,12 @@ def main():
         previous=state['config']
         if previous!=config and not (a.data and previous==config[:-4]):raise ValueError('Configuração incompatível')
         m.load_state_dict(state['model']);opt.load_state_dict(state['opt'])
+        if fp16 and state.get('scaler'):scaler.load_state_dict(state['scaler'])
+        stage('Checkpoint restaurado no passo '+str(state['step']))
         random.setstate(state['rng']);start=state['step'];del state
     elif ck.exists():p.error('Use --resume ou escolha outra pasta')
     def precision():
-        return torch.autocast('cuda',dtype=torch.bfloat16,enabled=device=='cuda' and torch.cuda.is_bf16_supported())
+        return torch.autocast('cuda',dtype=torch.float16 if fp16 else torch.bfloat16,enabled=fp16 or bf16)
     stage('Aguardando o primeiro lote')
     begin=time.monotonic(); processed=0
     last=begin;last_tokens=0;hardware={};sampled=None
@@ -113,11 +117,26 @@ def main():
             x,y,processed_now,category=train.batch(t,budget,i,device)
         else:
             x,y=exercise(32,device,i);processed_now=x.numel();category='piloto'
-        opt.zero_grad(set_to_none=True)
-        with precision():loss,ce,j,v=m(x,y,random.Random(i+17).randint(1,a.loops),mem,pred,reg)
-        loss.backward()
-        gradient=torch.nn.utils.clip_grad_norm_(m.parameters(),1.,error_if_nonfinite=True)
-        opt.step()
+        loops=random.Random(i+17).randint(1,a.loops)
+        for attempt in range(12):
+            opt.zero_grad(set_to_none=True)
+            with precision():loss,ce,j,v=m(x,y,loops,mem,pred,reg)
+            if not fp16:
+                loss.backward()
+                gradient=torch.nn.utils.clip_grad_norm_(m.parameters(),1.,error_if_nonfinite=True)
+                opt.step()
+                break
+            scaler.scale(loss).backward()
+            scaler.unscale_(opt)
+            gradient=torch.nn.utils.clip_grad_norm_(m.parameters(),1.)
+            if not torch.isfinite(loss):raise RuntimeError('HJ_FP16')
+            if not torch.isfinite(gradient):
+                scaler.update(new_scale=scaler.get_scale()/2)
+                continue
+            scaler.step(opt)
+            scaler.update()
+            break
+        else:raise RuntimeError('HJ_FP16')
         processed+=processed_now
         pause=(a.out/'pause').exists() or Path('pause').exists()
         if i==start or pause or (i+1)%a.save==0 or i+1==a.steps or ((i+1)%5==0 and time.monotonic()-last>=2):
@@ -139,7 +158,7 @@ def main():
         if pause or (i+1)%a.save==0 or i+1==a.steps:
             stage('Salvando checkpoint')
             tmp=ck.with_suffix('.part')
-            torch.save(dict(config=config,goal=a.steps,step=i+1,model=m.state_dict(),opt=opt.state_dict(),rng=random.getstate()),tmp)
+            torch.save(dict(config=config,goal=a.steps,step=i+1,model=m.state_dict(),opt=opt.state_dict(),rng=random.getstate(),scaler=scaler.state_dict() if fp16 else None),tmp)
             tmp.replace(ck)
             print("SAVED",i+1,flush=True)
             if a.data:

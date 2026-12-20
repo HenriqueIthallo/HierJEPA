@@ -6,12 +6,16 @@
 #live .row{flex-wrap:wrap}#live .row button{flex:1 1 110px}#live button{margin-top:6px}#live progress{display:block;height:9px;margin:13px 0 9px}#warning:empty,#issue:empty,#hint53:empty{display:none}#warning,#hint53{font-size:13px;margin:10px 0}#signal,#elapsed{font-variant-numeric:tabular-nums}#summary53,#extra{display:grid;grid-template-columns:auto minmax(0,1fr);gap:7px 12px;font-size:14px;margin:12px 0 0}#summary53:empty{display:none}dt{color:var(--dim)}dd{margin:0;text-align:right;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}#journal h2{margin:0}#journal label{white-space:nowrap}#journal input{margin:0 3px 0 0}#journal select{width:auto;max-width:66%;padding:9px}#logs{border-radius:12px;padding:1px 12px;max-height:215px;background:#0a141d;overflow:auto;overflow-anchor:none;font:13px/1.65 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere;color:#dbe8f2}#logs div{padding:8px 0;border-bottom:1px solid #20313e}#logs div:last-child{border:0}#logs time{color:#90aabc;margin-right:9px}#logs .save{color:#cabaff}#export53{margin-top:8px;border:0;background:transparent;color:#add0de;font-size:14px}#stats{margin-bottom:10px}#stats b{font-variant-numeric:tabular-nums;letter-spacing:-.4px}#chart{height:175px;display:block;margin:12px 0 0}#plot small{display:block}#checkpoint{margin-bottom:10px}#live #openColab{color:#82dcfc;border-color:#28657a;background:#122b39}#issue{margin-top:8px}#extra dt{max-width:42vw}#trainTitle{line-height:1.25}#signal.late{color:#ffca8c}#count{font-variant-numeric:tabular-nums}#summary53{border-top:1px solid #2b3e4b;padding-top:12px}#warning{color:#c1d1de}
 header{height:62px}#account{padding:13px 15px}#account .row b{font-size:15px}#account small{display:block;margin-top:2px}#account a{display:block;text-decoration:none;border-radius:12px;padding:12px;text-align:center;font-weight:650}#account button{width:auto;min-height:40px}#account #submitCode{width:100%}#consent{margin-top:14px}#account input{font-size:16px}#account .go{padding:10px 15px}#live #issue:not(:empty){background:#37282a;padding:10px 12px;border-radius:10px;color:#ffd1be;font-size:14px;margin:10px 0}#sessionTools,#config>details,#previous>details{border-top:1px solid var(--line);margin-top:10px;padding-top:5px}#config>details,#previous>details{border:0;padding:0;margin:0}#sessionTools button{font-size:14px}#sessionTools summary{font-size:14px}#live .row button{flex-basis:100%}#live #resume,#live #attach{background:var(--mint);color:#062923}#live #signal:empty{display:none}#config summary,#previous summary{font-size:16px}#account #cancelAuth{width:100%;margin-top:7px;background:none;border:0;color:var(--dim)}#detailsBox summary{padding:3px 0;font-size:14px}#logs{max-height:155px}#train h1{font-size:25px}#live .del:empty{display:none}
 </style>
-<main><header><b><svg width="35" height="35" viewBox="0 0 36 36"><rect width="36" height="36" rx="10" fill="#7ce9c5"/><g fill="none" stroke="#13362d" stroke-width="2" transform="rotate(-32 18 18)"><ellipse cx="18" cy="14" rx="12" ry="5"/><ellipse cx="18" cy="18" rx="12" ry="5"/><ellipse cx="18" cy="22" rx="12" ry="5"/></g></svg>HierJEPA</b><span class="badge">5.2 • beta 4</span></header>
+<main><header><b><svg width="35" height="35" viewBox="0 0 36 36"><rect width="36" height="36" rx="10" fill="#7ce9c5"/><g fill="none" stroke="#13362d" stroke-width="2" transform="rotate(-32 18 18)"><ellipse cx="18" cy="14" rx="12" ry="5"/><ellipse cx="18" cy="18" rx="12" ry="5"/><ellipse cx="18" cy="22" rx="12" ry="5"/></g></svg>HierJEPA</b><span class="badge">5.2 • beta 5</span></header>
 <section id="train"><h1>Treinamento</h1>
 <article id="account" hidden>
 <div class="row"><div><b>Google Colab</b><small id="status54" aria-live="polite">Verificando conta…</small></div><button class="tiny go" id="connect">Entrar</button></div>
 <div id="consent" hidden><a class="go" id="google" target="_blank" rel="noopener noreferrer">Abrir Google</a><label id="codeLabel">Cole o código que o Google mostrar<input id="authCode" type="password" autocomplete="off" autocapitalize="off" spellcheck="false"></label><button id="submitCode">Concluir login</button><button id="cancelAuth">Cancelar</button></div></article>
-<article id="live" hidden><div class="row"><small id="tag" class="mint"></small><small id="pct"></small></div><h2 id="trainTitle" aria-live="polite"></h2><span id="count"></span><progress id="bar" max="100"></progress><div id="issue" class="del"></div><div class="row"><button id="pause" onclick="op('pause')">Pausar</button><button id="resume" onclick="op('resume')">Retomar</button><button id="attach" hidden>Usar GPU ativa</button></div><button id="openColab" hidden>Abrir no Colab</button><details id="sessionTools"><summary>Gerenciar sessão</summary><button id="pull" onclick="op('pull')">Recuperar</button><button id="stop" onclick="if(confirm('Encerrar a GPU? Arquivos fora do Drive podem ser perdidos.'))op('stop')">Encerrar GPU</button><button id="detach" hidden>Desvincular</button><p id="warning"></p>
+<article id="live" hidden><div class="row"><small id="tag" class="mint"></small><small id="pct"></small></div><h2 id="trainTitle" aria-live="polite"></h2><span id="count"></span><progress id="bar" max="100"></progress><div id="issue" class="del"></div><div class="row"><button id="pause" onclick="op('pause')">Pausar</button><button id="resume" onclick="op('resume')">Retomar</button><button id="attach" hidden>Usar GPU ativa</button></div><details hidden id="migration"><summary>Retomar em outra GPU</summary>
+<p id="migrationHint"></p><div id="migrationForm">
+<label>GPU para retomar<select id="resumeGpu"><option>T4</option><option>L4</option><option>A100</option></select></label>
+<label><input type="checkbox" id="resumeActive" checked> Usar GPU já ativa no Colab</label>
+<button id="migrate" class="go">Retomar pelo Drive</button></div></details><button id="openColab" hidden>Abrir no Colab</button><details id="sessionTools"><summary>Gerenciar sessão</summary><button id="pull" onclick="op('pull')">Recuperar</button><button id="stop" onclick="if(confirm('Encerrar a GPU? Arquivos fora do Drive podem ser perdidos.'))op('stop')">Encerrar GPU</button><button id="detach" hidden>Desvincular</button><p id="warning"></p>
 <div id="summary53"></div></details><div class="row"><small id="signal"></small><small id="elapsed"></small></div>
 <p id="hint53"></p>
 
@@ -140,7 +144,11 @@ async function refresh(){
  if(c.cfg.mode==='cloud'&&authState!=='ready'&&!s.busy)for(let k of ['resume','attach','pull'])$(k).disabled=true
  else for(let k of ['resume','attach','pull'])$(k).disabled=false
  if(c.error){$('signal').textContent='';$('trainTitle').textContent=c.saved?'Salvo no passo '+br(c.saved):'Atenção'}
- if(!s.busy&&c.saved&&!c.finished)$('resume').textContent='Retomar treino'
+ if(!s.busy&&c.saved&&!c.finished)$('resume').textContent=c.cfg.mode==='cloud'?'Retomar em '+c.cfg.gpu:'Retomar treino'
+ $('migration').hidden=s.busy||c.finished||!s.cloud||c.cfg.mode!=='cloud'||!c.cfg.drive||!c.saved
+ $('migrationForm').hidden=!!c.reserved
+ $('migrationHint').textContent=c.reserved?'Em Gerenciar sessão, encerre ou desvincule a GPU anterior. Confirme no Colab que o treino parou.':'Último passo salvo no Drive · '+br(c.saved||0)
+ $('migrate').disabled=authState!=='ready'||s.busy
 
  $('ck').hidden=c.cfg.mode!=='cpu'||!c.saved
 }
@@ -235,9 +243,14 @@ function paint(){
  series(sel,m,m==='val'?'#c6b5ff':'#82e7c9',sel.length>50?1.5:2.7);series(val,'val','#c6b5ff',4)
 }
 function agree(gpu){return confirm('Usar a única '+gpu+' ativa nesta conta? Confirme que ela é sua, está ociosa e pode receber o treino. A GPU continuará ligada ao terminar e pode consumir créditos.')}
+$('migrate').onclick=()=>{
+ const gpu=$('resumeGpu').value, active=$('resumeActive').checked
+ if(!confirm('Confirme que o treino anterior parou. '+(active?'Usar a única '+gpu+' ativa e ociosa da sua conta? Ela continuará ligada ao terminar.':'Solicitar uma nova '+gpu+'?')+' A retomada pode consumir créditos.'))return
+ op('resume',{id:s.current.id,resume_gpu:gpu,use_active:active,confirmed:true})
+}
 $('attach').onclick=()=>{if(agree(s.current.cfg.gpu))op('attach',{confirmed:true})}
 $('detach').onclick=()=>{if(confirm('Desvincular apenas o painel? A GPU continuará ativa no Colab.'))op('detach')}
-async function op(op,params={}){if(op==='resume'&&s.current.cfg.mode==='cloud'&&!confirm('Confirme que a execução anterior está parada. Retomar pode consumir créditos.'))return;await post('run',{op,...params});if(op==='pause')toast('Pausa solicitada. Aguarde o salvamento.');clearTimeout(pollTimer);await poll()}
+async function op(op,params={}){if(op==='resume'&&!params.resume_gpu&&s.current.cfg.mode==='cloud'&&!confirm('Confirme que a execução anterior está parada. Retomar pode consumir créditos.'))return;await post('run',{op,...params});if(op==='pause')toast('Pausa solicitada. Aguarde o salvamento.');clearTimeout(pollTimer);await poll()}
 $('start').onclick=async()=>{
  let a={}
  for(let k of ['mode','dataset','gpu','size'])a[k]=$(k).value

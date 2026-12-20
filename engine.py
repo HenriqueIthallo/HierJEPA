@@ -159,6 +159,9 @@ def receive(s):
         ps=current['points']
         update(val=val,valStep=current['saved'],signal=now,points=ps[:-1]+[dict(ps[-1],val=val)] if ps else [],
             _event=('save',f'Validação {val:.4f}'.replace('.',',')))
+    elif 'HJ_CK_MISSING' in s:return 'Checkpoint ausente no Drive. Confira a conta e a pasta da execução.'
+    elif 'HJ_CK_STALE' in s:return 'Checkpoint anterior ao último passo salvo. Retomada cancelada.'
+    elif 'HJ_FP16' in s:return 'Gradientes instáveis em FP16. Treino interrompido sem avançar o passo.'
     elif 'CUDA out of memory' in s:
         return 'Memória de GPU insuficiente. Reduza o contexto.'
     elif 'Coloque HierJEPA-PT550.zip' in s:
@@ -361,6 +364,17 @@ def action(a):
             current=dict(id=key,cfg=cfg,phase='Preparando',session='hj'+secrets.token_hex(5),use_active=cfg['mode']=='cloud' and a.get('use_active') is True,points=[],step=0,saved=0)
         elif op in ('resume','attach'):
             check(current and not current.get('finished'),'Selecione uma execução incompleta')
+            if 'resume_gpu' in a:
+                cfg=current['cfg']
+                check(op=='resume' and a.get('id')==current['id'] and a.get('confirmed') is True,'Confira a execução selecionada')
+                check(cfg['mode']=='cloud' and cfg.get('drive') and current.get('saved',0)>0,'É preciso um checkpoint no Drive')
+                check(not current.get('reserved'),'Encerre ou desvincule a sessão anterior primeiro')
+                gpu=a['resume_gpu']
+                check(gpu in ('T4','L4','A100') and type(a.get('use_active')) is bool,'Seleção de GPU inválida')
+                check(shutil.which('colab'),'Abra hierjepa5 colab')
+                update(cfg=dict(cfg,gpu=gpu),session='hj'+secrets.token_hex(5),alias=None,fingerprint='',
+                       use_active=a['use_active'],reserved=False,linked=False,hardware=None,precision=None,
+                       phase='Retomada pelo Drive em '+gpu)
             if op=='attach':
                 check(a.get('confirmed') is True and current['cfg']['mode']=='cloud' and not current.get('reserved') and not current.get('saved') and not current.get('step'),'Vínculo indisponível')
                 check(shutil.which('colab'),'Abra hierjepa5 colab')

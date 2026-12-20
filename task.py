@@ -28,6 +28,12 @@ if __name__=='__main__':
         assert drive.is_dir()
         folder=drive/'HierJEPA5'/root.name
         folder.mkdir(parents=True,exist_ok=True)
+    if cfg.get('minstep'):
+        stage('Verificando checkpoint salvo')
+        if not (folder/'estado.pt').is_file():raise RuntimeError('HJ_CK_MISSING')
+        ck=torch.load(folder/'estado.pt',map_location='cpu',weights_only=True)
+        if ck['step']<cfg['minstep']:raise RuntimeError('HJ_CK_STALE')
+        del ck
     src='dataset'
     if cfg.get('pt550'):
         assert cfg['drive']
@@ -43,11 +49,8 @@ if __name__=='__main__':
             src=local_zip
         subprocess.run([sys.executable,'-u','prepare.py',str(src),str(folder/'cache')],check=True)
     else:stage('Reutilizando dados preparados')
-    if cfg.get('minstep'):
-        ck=torch.load(folder/'estado.pt',map_location='cpu',weights_only=True)
-        assert ck['step']>=cfg['minstep'],'O checkpoint remoto está desatualizado'
-        del ck
     opts=args(cfg,folder)
+    if cfg.get('minstep') and '--resume' not in opts:raise RuntimeError('HJ_CK_MISSING')
     if cfg.get('pt550'):
         stage('Copiando cache para o disco do Colab')
         local=root/'cache'
