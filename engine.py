@@ -160,6 +160,7 @@ def receive(s):
         update(val=val,valStep=current['saved'],signal=now,points=ps[:-1]+[dict(ps[-1],val=val)] if ps else [],
             _event=('save',f'Validação {val:.4f}'.replace('.',',')))
     elif 'HJ_GPU_MISMATCH' in s:return 'A GPU do Colab difere da selecionada. Confira o ambiente de execução.'
+    elif 'HJ_DRIVE_LOST' in s:return 'O Drive foi desconectado. Toque em Retomar para reconectar automaticamente.'
     elif 'HJ_CK_MISSING' in s:return 'Checkpoint ausente no Drive. Confira a conta e a pasta da execução.'
     elif 'HJ_CK_STALE' in s:return 'Checkpoint anterior ao último passo salvo. Retomada cancelada.'
     elif 'HJ_FP16' in s:return 'Gradientes instáveis em FP16. Treino interrompido sem avançar o passo.'
@@ -221,7 +222,6 @@ def local(folder,cfg):
             if pause:break
     finally:r.close()
 def cli(*args,interactive=False):
-    if args[0]=='drivemount':return account.mount(args[-1])
     p=subprocess.run(['colab',*args],stdin=subprocess.DEVNULL,capture_output=True,text=True,timeout=900)
     check(not p.returncode,'Falha no Colab em '+args[0]+'. Confira a conta e a sessão no terminal.')
     return p.stdout or ''
@@ -338,7 +338,7 @@ def full(folder,cfg):
         update(reserved=True)
     if cfg['drive']:
         update(phase='Verificando acesso ao Drive')
-        mount=cli('drivemount','-s',session,interactive=True)
+        mount=account.mount(session,lambda msg:update(phase=msg),(folder/'pause').exists)
         update(phase='Drive já conectado à GPU' if mount=='existing' else 'Acesso ao Drive confirmado')
         if (folder/'pause').exists():raise ValueError('Pausa antes do envio do treino.')
     update(phase='Enviando código ao Colab' if cfg.get('pt550') else 'Enviando dados ao Colab')

@@ -1,5 +1,5 @@
 """Bridge the installed Colab CLI's OAuth prompt to the loopback panel."""
-import os,threading,subprocess,sys,shutil
+import time,os,threading,subprocess,sys,shutil
 from urllib.parse import urlsplit
 
 def google(link,drive):
@@ -21,15 +21,18 @@ def mounted(session):
 def drive_problem(line):
     text=line.lower()
     if 'credentials could not be propagated' in text or 'credential propagation' in text:
-        return 'O Google não liberou o Drive para a GPU. Autorize com a mesma conta do Colab ou monte o Drive no notebook.'
+        return 'O Google não liberou o Drive para a GPU. Autorize com a mesma conta do Colab.'
     if 'connection was lost' in text or 'connectionerror' in text or 'websocketconnectionclosed' in text:
         return 'Conexão com a GPU perdida ao abrir o Drive. Confira a sessão no Colab.'
     if 'timeouterror' in text or 'timed out' in text or 'readtimeout' in text:
-        return 'Tempo esgotado ao abrir o Drive. Verifique se ele já aparece no notebook.'
+        return 'Tempo esgotado ao abrir o Drive. Tente retomar pelo painel.'
     if 'session' in text and ('not found' in text or 'no active' in text):
         return 'Sessão indisponível. Confira a GPU ativa no Colab.'
     if 'mount failed' in text or 'mountpoint must' in text:
-        return 'O Colab não conseguiu montar o Drive. Confira a pasta drive no notebook.'
+        return 'O Colab não conseguiu montar o Drive. Tente retomar pelo painel.'
+
+class DriveUnavailable(ValueError):
+    pass
 
 class Account:
     def __init__(self):
@@ -68,6 +71,7 @@ class Account:
         args=['colab','drivemount','-s',session] if drive else ['colab','logout'] if op=='logout' else [sys.executable,os.path.abspath(__file__),op]
         final='failed'
         problem=None
+        confirmed=prompted=blocked=False
         with self.lock:previous=self.state
         if drive:
             with self.lock:self.state='checking'
@@ -75,13 +79,26 @@ class Account:
             with subprocess.Popen(args,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,
                                   text=True,errors='replace',start_new_session=True,env=dict(os.environ,PYTHONUNBUFFERED='1')) as p:
                 with self.lock:self.proc=p
-                timeout=threading.Timer(600 if op in ('login','drive') else 40,p.kill)
+                timeout=threading.Timer(90 if drive else 600 if op=='login' else 40,p.kill)
                 timeout.daemon=True;timeout.start()
                 try:
                     for line in p.stdout:
-                        if drive and not problem:problem=drive_problem(line)
+                        if drive:
+                            text=line.strip().lower()
+                            if text.startswith(('mounted at /content/drive','drive already mounted at /content/drive')):
+                                confirmed=True
+                            reason=drive_problem(line)
+                            if reason:
+                                if reason.startswith(('O Google','Sessão indisponível')):
+                                    blocked=True
+                                if blocked or not problem:problem=reason
                         link=line.strip()
                         if google(link,drive):
+                            if drive and not prompted:
+                                prompted=True
+                                timeout.cancel()
+                                timeout=threading.Timer(600,p.kill)
+                                timeout.daemon=True;timeout.start()
                             with self.lock:
                                 self.url=link
                                 self.state='code' if 'accounts.google.com'==urlsplit(link).hostname and 'token_usage=remote' in link else 'drive' if drive else 'code'
@@ -103,16 +120,28 @@ class Account:
         if drive:
             if cancelled:raise ValueError('Autorização do Drive cancelada.')
             if final in ('storage','out'):raise ValueError('Verifique a conta do Colab antes de retomar.')
+            if confirmed and final=='ready' and not problem:return
             if mounted(session):return
-            if problem:raise ValueError(problem)
-            raise ValueError('O Colab não confirmou acesso a /content/drive/MyDrive. Monte o Drive no notebook da mesma GPU e retome.')
+            if blocked or prompted:
+                raise ValueError(problem or 'Drive sem confirmação. Toque em Retomar para verificar o acesso.')
+            raise DriveUnavailable(problem or 'Drive indisponível após três tentativas. Tente retomar pelo painel.')
 
-    def mount(self,session):
-        with self.lock:
-            if self.proc or self.state!='ready':raise ValueError('Conclua o login primeiro.')
-        if mounted(session):return 'existing'
-        self.worker('drive',session)
-        return 'mounted'
+    def mount(self,session,report=lambda msg:None,paused=lambda:False):
+        for attempt in range(3):
+            if attempt:
+                report(f'Drive sem resposta. Reconectando na mesma GPU ({attempt+1}/3)')
+                time.sleep(2**attempt)
+            if paused():raise ValueError('Pausa solicitada antes de conectar o Drive.')
+            with self.lock:
+                if self.proc or self.state!='ready':raise ValueError('Conclua o login primeiro.')
+            if mounted(session):return 'existing'
+            if paused():raise ValueError('Pausa solicitada antes de conectar o Drive.')
+            report(f'Conectando o Drive automaticamente ({attempt+1}/3)')
+            try:
+                self.worker('drive',session)
+                return 'mounted'
+            except DriveUnavailable:
+                if attempt==2:raise
 
 account=Account()
 if __name__=='__main__':

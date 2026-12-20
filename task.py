@@ -27,7 +27,7 @@ if __name__=='__main__':
     if cfg['drive']:
         stage('Verificando Google Drive')
         drive=Path('/content/drive/MyDrive')
-        assert drive.is_dir()
+        if not drive.is_dir():raise RuntimeError('HJ_DRIVE_LOST')
         folder=drive/'HierJEPA5'/root.name
         folder.mkdir(parents=True,exist_ok=True)
     if cfg.get('minstep'):
