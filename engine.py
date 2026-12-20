@@ -338,7 +338,9 @@ def full(folder,cfg):
         update(reserved=True)
     if cfg['drive']:
         update(phase='Verificando acesso ao Drive')
-        cli('drivemount','-s',session,interactive=True)
+        mount=cli('drivemount','-s',session,interactive=True)
+        update(phase='Drive já conectado à GPU' if mount=='existing' else 'Acesso ao Drive confirmado')
+        if (folder/'pause').exists():raise ValueError('Pausa antes do envio do treino.')
     update(phase='Enviando código ao Colab' if cfg.get('pt550') else 'Enviando dados ao Colab')
     with zipfile.ZipFile(folder/'send.zip','w',zipfile.ZIP_DEFLATED) as z:
         for f in ['hj5.py','prepare.py','tokens.py','sequences.py','train.py','bpe.json','task.py']:z.write(base/f,f)
